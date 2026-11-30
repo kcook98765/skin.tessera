@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="560" viewBox="0 0 980 560" role="img" aria-labelledby="title desc">
+  <title id="title">Tessera brand master</title>
+  <desc id="desc">An uneven mosaic of rounded tiles, with a selection-handle variant for the layout companion.</desc>
+  <metadata>Original artwork by Tessera contributors, licensed CC BY-SA 4.0.</metadata>
+  <defs>
+    <g id="mosaic">
+      <rect x="0" y="16" width="137" height="81" rx="18" fill="#8fd9bf"/>
+      <rect x="151" y="0" width="84" height="119" rx="19" fill="#ece8df"/>
+      <rect x="83" y="111" width="54" height="55" rx="13" fill="#426275"/>
+      <rect x="151" y="133" width="84" height="33" rx="11" fill="#597c8d"/>
+      <rect x="83" y="180" width="152" height="50" rx="15" fill="#cba36d"/>
+    </g>
+    <g id="skin-tile">
+      <rect x="0" y="111" width="69" height="119" rx="16" fill="#597c8d"/>
+    </g>
+    <g id="layout-tile">
+      <rect x="1" y="112" width="67" height="117" rx="14" fill="#274556" stroke="#cba36d" stroke-width="4"/>
+      <rect x="0" y="111" width="15" height="15" rx="3" fill="#ece8df"/>
+      <rect x="54" y="111" width="15" height="15" rx="3" fill="#ece8df"/>
+      <rect x="0" y="215" width="15" height="15" rx="3" fill="#ece8df"/>
+      <rect x="54" y="215" width="15" height="15" rx="3" fill="#ece8df"/>
+    </g>
+  </defs>
+  <rect id="navy" width="980" height="560" fill="#101e30"/>
+  <rect x="40" y="40" width="900" height="480" rx="28" fill="none" stroke="#365063"/>
+  <path d="M490 248v230" stroke="#365063"/>
+  <g font-family="Noto Sans, sans-serif" text-anchor="middle">
+    <text x="490" y="123" font-size="64" fill="#ece8df">Tessera</text>
+    <text id="tagline" x="490" y="179" font-size="29" fill="#b4c8cc">Your media, your mosaic</text>
+    <g transform="translate(171 244) scale(.8)">
+      <use href="#mosaic"/>
+      <use href="#skin-tile"/>
+    </g>
+    <g transform="translate(621 244) scale(.8)">
+      <use href="#mosaic"/>
+      <use href="#layout-tile"/>
+    </g>
+    <text x="265" y="478" font-size="19" letter-spacing="3" fill="#8fd9bf">KODI SKIN</text>
+    <text x="715" y="478" font-size="19" letter-spacing="3" fill="#cba36d">LAYOUT COMPANION</text>
+  </g>
+</svg>

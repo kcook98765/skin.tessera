@@ -140,16 +140,6 @@ def artwork():
     logo = Image.new("RGBA", (108, 108))
     mark(logo, 0, 0, 108)
     logo.save(MEDIA / "tessera-mark.png")
-    icon = Image.new("RGB", (512, 512), "#17232e")
-    mark(icon, 98, 98, 315)
-    icon_path = RES / 'icon.png'
-    if icon_path.is_file():
-        with Image.open(icon_path) as existing:
-            icon_changed = existing.mode != icon.mode or existing.size != icon.size or existing.tobytes() != icon.tobytes()
-    else:
-        icon_changed = True
-    if icon_changed:
-        icon.save(icon_path)
     icons()
 
 

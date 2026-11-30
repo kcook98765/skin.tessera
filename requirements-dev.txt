@@ -1,0 +1,2 @@
+--only-binary=:all:
+Pillow==10.2.0
