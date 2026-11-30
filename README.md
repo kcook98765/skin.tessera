@@ -2,7 +2,7 @@
 
 ![Tessera — Your media, your mosaic](skin.tessera/resources/fanart.jpg)
 
-Tessera is experimental software. This branch builds the paired 0.8.2 candidate for Kodi 21.3 Omega. See [Compatibility and platform limits](#compatibility-and-platform-limits) for tested configurations.
+Tessera is experimental software. This branch builds the paired 0.8.3 candidate for Kodi 21.3 Omega. See [Compatibility and platform limits](#compatibility-and-platform-limits) for tested configurations.
 
 Tessera is a television home screen you can arrange using a directional remote. Put shortcuts, local media, people, widgets and decorative tiles on your own pages. Open **Edit Home** to pick up a tile and move it on the same page or carry it to the next. Tessera uses Kodi's library, native dialogs and standard windows.
 
@@ -17,13 +17,15 @@ In Kodi's library, use **Add to Tessera** from a supported item's context menu. 
 | ![Edit Home preview with the Movies tile picked up](script.tessera.layout/resources/screenshots/08-move.jpg) | ![Screenings page with a rotating playlist pick, movie progress and clock](skin.tessera/resources/screenshots/10-living.jpg) |
 | **Layout templates** | **Artwork choices** |
 | ![Cinema showcase template selected with a four-by-four layout preview](docs/screenshots/template-preview.png) | ![Artwork selector with a preview of the Signal Archive fanart](docs/screenshots/artwork-preview.png) |
+| **Composed style preview** | **Independent tile artwork** |
+| ![Showcase preset preview combining a local photo, title and foreground icon](docs/screenshots/composed-preset.png) | ![The same background and icon applied on the Screening Room canvas](docs/screenshots/layered-artwork.png) |
 
-These 1280 × 720 screenshots are from native Kodi Lab sessions on Kodi 21.3 Omega with a synthetic profile. The selector images show 0.8.1. Browse the original [skin gallery](skin.tessera/resources/screenshots) and [companion gallery](script.tessera.layout/resources/screenshots).
+These 1280 × 720 screenshots are from native Kodi Lab sessions on Kodi 21.3 Omega with a synthetic profile. The bottom row shows 0.8.3. Browse the original [skin gallery](skin.tessera/resources/screenshots) and [companion gallery](script.tessera.layout/resources/screenshots).
 
 ## Install on Kodi 21.3 Omega
 
-1. Copy both ZIPs from `dist/tessera-0.8.2/` to a location Kodi can browse. Their SHA-256 checksums are in the same folder. To create them from source, see [Build locally](#build-locally).
-2. In Kodi, open **Add-ons → Install from zip file**. Install `script.tessera.layout-0.8.2.zip` first and `skin.tessera-0.8.2.zip` second. Review Kodi's normal local ZIP confirmation if it appears.
+1. Copy both ZIPs from `dist/tessera-0.8.3/` to a location Kodi can browse. Their SHA-256 checksums are in the same folder. To create them from source, see [Build locally](#build-locally).
+2. In Kodi, open **Add-ons → Install from zip file**. Install `script.tessera.layout-0.8.3.zip` first and `skin.tessera-0.8.3.zip` second. Review Kodi's normal local ZIP confirmation if it appears.
 3. Open **Settings → Interface → Skin**, select **Tessera**, and choose **Yes** to keep it.
 4. Return to Home to open Tessera. The underlying Home also has **Open Tessera** and **Settings** buttons.
 
@@ -69,6 +71,8 @@ Choose **Edit Home → Tile → Add content tile** for a clock, now-playing tile
 The same menu can add a **Kodi favourite**, a **Favourites collection** of supported entries, a **Smart playlist** that opens a local movie collection, or an **Installed video add-on** that opens its root or a supported folder. **Canvas → Add page → From smart playlist** turns a short selection into an editable page.
 
 ### Appearance and clipboard
+
+Choose **Local image** in a page or tile appearance menu to preview your own PNG or JPEG. Choose **Foreground icon** to use a separate local image or a Kodi skin icon. The tile keeps its content and action. [Personal artwork and rollback](docs/ARTWORK.md)
 
 Use Up and Down to compare the previews in an appearance picker. **Select** chooses the focused option and shows the change on the canvas. Press **Select** again to save it or **Back** to return to the original canvas. You can also press **Back** while browsing a picker to leave without choosing anything. Previews use local library artwork, installed resources, or diagrams and swatches.
 

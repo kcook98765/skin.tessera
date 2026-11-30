@@ -224,7 +224,7 @@
 				<bottom>20</bottom>
 				<aspectratio>keep</aspectratio>
 				<texture background="true" fallback="DefaultNoPreview.png">$INFO[Container(6).ListItem.Art(thumb)]</texture>
-				<visible>!String.IsEmpty(Container(6).ListItem.Art(thumb)) + String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Layout))</visible>
+				<visible>!String.IsEmpty(Container(6).ListItem.Art(thumb)) + String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Layout)) + String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Sample))</visible>
 			</control>
 			<control type="image">
 				<left>65</left>
@@ -233,7 +233,7 @@
 				<height>242</height>
 				<texture>colors/white.png</texture>
 				<colordiffuse>$INFO[Container(6).ListItem.Property(Tessera.VisualSelector.Color)]</colordiffuse>
-				<visible>!String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Color)) + String.IsEmpty(Container(6).ListItem.Art(thumb)) + String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Layout))</visible>
+				<visible>!String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Color)) + String.IsEmpty(Container(6).ListItem.Art(thumb)) + String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Layout)) + String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Sample))</visible>
 			</control>
 			<control type="label">
 				<left>12</left>
@@ -244,7 +244,7 @@
 				<align>center</align>
 				<textcolor>grey</textcolor>
 				<label>No preview</label>
-				<visible>String.IsEmpty(Container(6).ListItem.Art(thumb)) + String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Color)) + String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Layout))</visible>
+				<visible>String.IsEmpty(Container(6).ListItem.Art(thumb)) + String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Color)) + String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Layout)) + String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Sample))</visible>
 			</control>
 			<control type="group">
 				<left>36</left>
@@ -336,7 +336,297 @@
 					<param name="index" value="15" />
 				</include>
 			</control>
+			<include>TesseraVisualSelectSamples</include>
 		</control>
+	</include>
+	<include name="TesseraVisualSelectSamples">
+		<control type="group">
+			<left>12</left>
+			<right>12</right>
+			<top>72</top>
+			<height>320</height>
+			<visible>String.IsEqual(Container(6).ListItem.Property(Tessera.VisualSelector.Sample),tile)</visible>
+			<!-- Canvas cells are wider than tall. Give the shortest sample a little
+			     extra height so all three caption lines still read at 720p. -->
+			<include content="TesseraVisualSelectTileSample">
+				<param name="footprint" value="1x1" />
+				<param name="width" value="384" />
+				<param name="height" value="146" />
+				<param name="half" value="192" />
+				<param name="rail" value="116" />
+				<param name="trailing" value="268" />
+			</include>
+			<include content="TesseraVisualSelectTileSample">
+				<param name="footprint" value="2x1" />
+				<param name="width" value="480" />
+				<param name="height" value="130" />
+				<param name="half" value="240" />
+				<param name="rail" value="120" />
+				<param name="trailing" value="360" />
+			</include>
+			<include content="TesseraVisualSelectTileSample">
+				<param name="footprint" value="1x2" />
+				<param name="width" value="312" />
+				<param name="height" value="248" />
+				<param name="half" value="156" />
+				<param name="rail" value="112" />
+				<param name="trailing" value="200" />
+			</include>
+			<include content="TesseraVisualSelectTileSample">
+				<param name="footprint" value="2x2" />
+				<param name="width" value="464" />
+				<param name="height" value="182" />
+				<param name="half" value="232" />
+				<param name="rail" value="132" />
+				<param name="trailing" value="332" />
+			</include>
+		</control>
+		<control type="group">
+			<left>17</left>
+			<top>97</top>
+			<width>480</width>
+			<height>270</height>
+			<visible>String.IsEqual(Container(6).ListItem.Property(Tessera.VisualSelector.Sample),backdrop)</visible>
+			<include>TesseraVisualSelectSampleColor</include>
+			<include content="TesseraVisualSelectSampleLayer">
+				<param name="layer" value="Base" />
+			</include>
+			<include content="TesseraVisualSelectSampleLayer">
+				<param name="layer" value="Underlay" />
+				<param name="aspect" value="scale" />
+			</include>
+			<include content="TesseraVisualSelectSampleLayer">
+				<param name="layer" value="Photo" />
+				<param name="aspect" value="scale" />
+			</include>
+			<include content="TesseraVisualSelectSampleLayer">
+				<param name="layer" value="Shade" />
+			</include>
+		</control>
+		<control type="label">
+			<left>12</left>
+			<right>12</right>
+			<top>385</top>
+			<height>37</height>
+			<font>font10</font>
+			<align>center</align>
+			<textcolor>grey</textcolor>
+			<label>$INFO[Container(6).ListItem.Property(Tessera.VisualSelector.Footprint),Tile footprint: ]</label>
+			<visible>String.IsEqual(Container(6).ListItem.Property(Tessera.VisualSelector.Sample),tile)</visible>
+		</control>
+		<control type="label">
+			<left>12</left>
+			<right>12</right>
+			<top>429</top>
+			<height>37</height>
+			<font>font10</font>
+			<align>center</align>
+			<textcolor>grey</textcolor>
+			<label>Scaled sample · final layout on canvas</label>
+			<visible>!String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Sample))</visible>
+		</control>
+	</include>
+	<include name="TesseraVisualSelectTileSample">
+		<definition>
+			<control type="group">
+				<centerleft>50%</centerleft>
+				<centertop>50%</centertop>
+				<width>$PARAM[width]</width>
+				<height>$PARAM[height]</height>
+				<visible>String.IsEqual(Container(6).ListItem.Property(Tessera.VisualSelector.Footprint),$PARAM[footprint])</visible>
+				<include>TesseraVisualSelectSampleColor</include>
+				<include content="TesseraVisualSelectSampleLayer">
+					<param name="layer" value="Base" />
+				</include>
+				<include content="TesseraVisualSelectFramedArt">
+					<param name="layer" value="Photo" />
+				</include>
+				<include content="TesseraVisualSelectSampleLayer">
+					<param name="layer" value="Shade" />
+					<param name="visible" value="String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Shelf))" />
+				</include>
+				<control type="group">
+					<bottom>0</bottom>
+					<height>116</height>
+					<width>100%</width>
+					<visible>String.IsEqual(Container(6).ListItem.Property(Tessera.VisualSelector.Shelf),1)</visible>
+					<include content="TesseraVisualSelectSampleLayer">
+						<param name="layer" value="Shade" />
+					</include>
+				</control>
+				<control type="image">
+					<left>9</left>
+					<top>10</top>
+					<bottom>10</bottom>
+					<width>5</width>
+					<texture>colors/white.png</texture>
+					<colordiffuse>$INFO[Container(6).ListItem.Property(Tessera.VisualSelector.Accent)]</colordiffuse>
+					<visible>String.IsEqual(Container(6).ListItem.Property(Tessera.VisualSelector.Ink),bar)</visible>
+				</control>
+				<!-- The foreground and its caption reserve one rail each. -->
+				<include content="TesseraVisualSelectTileRail">
+					<param name="role" value="leading" />
+					<param name="left" value="$PARAM[rail]" />
+					<param name="art-width" value="$PARAM[rail]" />
+				</include>
+				<include content="TesseraVisualSelectTileRail">
+					<param name="role" value="compact" />
+					<param name="left" value="86" />
+					<param name="art-width" value="86" />
+					<param name="top" value="28" />
+					<param name="bottom" value="28" />
+				</include>
+				<include content="TesseraVisualSelectTileRail">
+					<param name="role" value="trailing" />
+					<param name="right" value="$PARAM[rail]" />
+					<param name="art-left" value="$PARAM[trailing]" />
+					<param name="art-width" value="$PARAM[rail]" />
+				</include>
+				<include content="TesseraVisualSelectTileRail">
+					<param name="role" value="poster" />
+					<param name="right" value="$PARAM[half]" />
+					<param name="art-left" value="$PARAM[half]" />
+					<param name="art-width" value="$PARAM[half]" />
+				</include>
+				<control type="group">
+					<left>7</left>
+					<right>7</right>
+					<top>7</top>
+					<bottom>108</bottom>
+					<visible>String.IsEqual(Container(6).ListItem.Property(Tessera.VisualSelector.Role),poster-shelf)</visible>
+					<include content="TesseraVisualSelectFramedArt">
+						<param name="layer" value="Foreground" />
+					</include>
+				</control>
+				<include content="TesseraVisualSelectTileCaption">
+					<param name="extra" value="[String.IsEqual(Container(6).ListItem.Property(Tessera.VisualSelector.Role),open) | String.IsEqual(Container(6).ListItem.Property(Tessera.VisualSelector.Role),poster-shelf)]" />
+				</include>
+			</control>
+		</definition>
+	</include>
+	<include name="TesseraVisualSelectTileRail">
+		<param name="left" default="0" />
+		<param name="right" default="0" />
+		<param name="art-left" default="0" />
+		<param name="top" default="7" />
+		<param name="bottom" default="7" />
+		<definition>
+			<control type="group">
+				<visible>String.IsEqual(Container(6).ListItem.Property(Tessera.VisualSelector.Role),$PARAM[role])</visible>
+				<control type="group">
+					<left>$PARAM[art-left]</left>
+					<width>$PARAM[art-width]</width>
+					<top>$PARAM[top]</top>
+					<bottom>$PARAM[bottom]</bottom>
+					<control type="group">
+						<left>7</left>
+						<right>7</right>
+						<include content="TesseraVisualSelectFramedArt">
+							<param name="layer" value="Foreground" />
+						</include>
+					</control>
+				</control>
+				<include content="TesseraVisualSelectTileCaption">
+					<param name="left" value="$PARAM[left]" />
+					<param name="right" value="$PARAM[right]" />
+				</include>
+			</control>
+		</definition>
+	</include>
+	<include name="TesseraVisualSelectTileCaption">
+		<param name="left" default="0" />
+		<param name="right" default="0" />
+		<param name="extra" default="true" />
+		<definition>
+			<control type="group">
+				<left>$PARAM[left]</left>
+				<right>$PARAM[right]</right>
+				<bottom>9</bottom>
+				<height>100</height>
+				<visible>$PARAM[extra]</visible>
+				<control type="image">
+					<left>9</left>
+					<top>34</top>
+					<width>5</width>
+					<height>26</height>
+					<texture>colors/white.png</texture>
+					<colordiffuse>$INFO[Container(6).ListItem.Property(Tessera.VisualSelector.Accent)]</colordiffuse>
+					<visible>String.IsEqual(Container(6).ListItem.Property(Tessera.VisualSelector.Ink),tick) + !String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Accent))</visible>
+				</control>
+				<control type="image">
+					<left>23</left>
+					<top>24</top>
+					<width>42</width>
+					<height>4</height>
+					<texture>colors/white.png</texture>
+					<colordiffuse>$INFO[Container(6).ListItem.Property(Tessera.VisualSelector.Accent)]</colordiffuse>
+					<visible>String.IsEqual(Container(6).ListItem.Property(Tessera.VisualSelector.Ink),dash) + String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Section))</visible>
+				</control>
+				<control type="label">
+					<left>23</left>
+					<right>7</right>
+					<height>31</height>
+					<font>font20_title</font>
+					<aligny>center</aligny>
+					<textcolor>FFF3F5F2</textcolor>
+					<shadowcolor>text_shadow</shadowcolor>
+					<label>$INFO[Container(6).ListItem.Property(Tessera.VisualSelector.Section)]</label>
+				</control>
+				<control type="label">
+					<left>23</left>
+					<right>7</right>
+					<top>29</top>
+					<height>39</height>
+					<font>font30_title</font>
+					<aligny>center</aligny>
+					<textcolor>FFF3F5F2</textcolor>
+					<shadowcolor>text_shadow</shadowcolor>
+					<label>$INFO[Container(6).ListItem.Property(Tessera.VisualSelector.Title)]</label>
+				</control>
+				<control type="label">
+					<left>23</left>
+					<right>7</right>
+					<top>67</top>
+					<height>31</height>
+					<font>font10</font>
+					<aligny>center</aligny>
+					<textcolor>FFDBE5E8</textcolor>
+					<shadowcolor>text_shadow</shadowcolor>
+					<label>$INFO[Container(6).ListItem.Property(Tessera.VisualSelector.Detail)]</label>
+				</control>
+			</control>
+		</definition>
+	</include>
+	<include name="TesseraVisualSelectSampleColor">
+		<control type="image">
+			<texture>colors/white.png</texture>
+			<colordiffuse>$INFO[Container(6).ListItem.Property(Tessera.VisualSelector.Color)]</colordiffuse>
+		</control>
+	</include>
+	<include name="TesseraVisualSelectSampleLayer">
+		<param name="aspect" default="stretch" />
+		<param name="visible" default="true" />
+		<definition>
+			<control type="image">
+				<texture background="true">$INFO[Container(6).ListItem.Property(Tessera.VisualSelector.$PARAM[layer])]</texture>
+				<aspectratio>$PARAM[aspect]</aspectratio>
+				<visible>!String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.$PARAM[layer])) + $PARAM[visible]</visible>
+			</control>
+		</definition>
+	</include>
+	<include name="TesseraVisualSelectFramedArt">
+		<definition>
+			<control type="image">
+				<texture background="true">$INFO[Container(6).ListItem.Property(Tessera.VisualSelector.$PARAM[layer])]</texture>
+				<aspectratio>keep</aspectratio>
+				<visible>!String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.$PARAM[layer])) + String.IsEqual(Container(6).ListItem.Property(Tessera.VisualSelector.$PARAM[layer]Fit),1)</visible>
+			</control>
+			<control type="image">
+				<texture background="true">$INFO[Container(6).ListItem.Property(Tessera.VisualSelector.$PARAM[layer])]</texture>
+				<aspectratio>scale</aspectratio>
+				<visible>!String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.$PARAM[layer])) + String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.$PARAM[layer]Fit))</visible>
+			</control>
+		</definition>
 	</include>
 	<include name="TesseraVisualSelectSwatch">
 		<control type="image">

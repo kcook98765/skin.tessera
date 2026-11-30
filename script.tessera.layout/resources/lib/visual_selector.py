@@ -11,11 +11,38 @@ EMPTY_CELL = 'FF1A2939'
 
 
 @dataclass(frozen=True)
+class BackdropSample:
+    base: str = ''
+    underlay: str = ''
+    photo: str = ''
+    shade: str = ''
+
+
+@dataclass(frozen=True)
+class TileSample:
+    footprint: str
+    role: str
+    title: str
+    section: str = ''
+    detail: str = ''
+    base: str = ''
+    photo: str = ''
+    foreground: str = ''
+    shade: str = ''
+    accent: str = ''
+    ink: str = 'tick'
+    photo_fit: bool = False
+    foreground_fit: bool = True
+    shelf: bool = False
+
+
+@dataclass(frozen=True)
 class Preview:
     # Construct with an image directly only for a validated package/VFS path.
     image: str = ''
     color: str = ''  # optional Kodi AARRGGBB swatch when no image is supplied
     cells: tuple[str, ...] = ()
+    sample: TileSample | BackdropSample | None = None
 
     @classmethod
     def local(cls, *images):
@@ -27,10 +54,37 @@ class Row:
     title: str
     detail: str = ''
     preview: Preview = Preview()
+    current: bool = False
 
     @property
     def caption(self):
         return ' · '.join(filter(None, (self.title, self.detail)))
+
+
+def _sample_properties(sample):
+    if isinstance(sample, TileSample):
+        yield 'Sample', 'tile'
+        yield 'Footprint', sample.footprint
+        yield 'Role', sample.role
+        yield 'Ink', sample.ink
+        if ARGB.fullmatch(sample.accent):
+            yield 'Accent', sample.accent
+        for key, value in (('Title', sample.title), ('Section', sample.section), ('Detail', sample.detail)):
+            if value:
+                yield key, ' '.join(value[:256].replace('[', '(').replace(']', ')').split())
+        for key, enabled in (('PhotoFit', sample.photo_fit), ('ForegroundFit', sample.foreground_fit),
+                             ('Shelf', sample.shelf)):
+            if enabled:
+                yield key, '1'
+        layers = (('Foreground', sample.foreground),)
+    elif isinstance(sample, BackdropSample):
+        yield 'Sample', 'backdrop'
+        layers = (('Underlay', sample.underlay),)
+    else:
+        return
+    for key, value in (*layers, ('Base', sample.base), ('Photo', sample.photo), ('Shade', sample.shade)):
+        if uri := local_image(value):
+            yield key, uri
 
 
 def select(dialog, title, rows, *, list_item, preselect=-1):
@@ -39,13 +93,17 @@ def select(dialog, title, rows, *, list_item, preselect=-1):
         return None
     entries = []
     for row in rows:
-        item = list_item(row.title, row.detail, offscreen=True)
+        detail = ' · '.join(filter(None, ('Current' if row.current else '', row.detail)))
+        item = list_item(row.title, detail, offscreen=True)
         item.setProperty(PROPERTY, '1')
         if row.preview.image:
             item.setArt({'thumb': row.preview.image, 'icon': row.preview.image})
         if row.preview.color and ARGB.fullmatch(row.preview.color):
             item.setProperty(PROPERTY + '.Color', row.preview.color)
-        if len(row.preview.cells) == 16:
+        if row.preview.sample is not None:
+            for key, value in _sample_properties(row.preview.sample):
+                item.setProperty(f'{PROPERTY}.{key}', value)
+        elif len(row.preview.cells) == 16:
             item.setProperty(PROPERTY + '.Layout', '1')
             for n, color in enumerate(row.preview.cells):
                 item.setProperty(f'{PROPERTY}.Cell{n}', color if ARGB.fullmatch(color) else EMPTY_CELL)
@@ -61,6 +119,7 @@ def select(dialog, title, rows, *, list_item, preselect=-1):
 def select_options(dialog, title, labels, previews, selected, *, list_item):
     """Choose a descriptor by position. Callers provide only trusted local images."""
     rows = [Row(label, value.get('detail', ''),
-                Preview(value.get('image', ''), value.get('color', ''), value.get('cells', ())))
+                Preview(value.get('image', ''), value.get('color', ''), value.get('cells', ()), value.get('sample')),
+                value.get('current', False))
             for label, value in zip(labels, previews, strict=True)]
     return select(dialog, title, rows, list_item=list_item, preselect=selected)

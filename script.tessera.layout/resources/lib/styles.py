@@ -80,6 +80,8 @@ def resolve(background, defaults, overrides, content):
              **RECIPES[preset], **defaults, **overrides}
     if 'theme' in overrides and 'pack' not in overrides:
         style.pop('pack', None)  # legacy tile colour masks the page texture
+    if 'pack' in overrides and 'local_art' not in overrides:
+        style.pop('local_art', None)  # explicitly selected pack beats an inherited local image
     return style
 
 

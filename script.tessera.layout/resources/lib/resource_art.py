@@ -4,15 +4,13 @@ from __future__ import annotations
 
 from itertools import islice
 from posixpath import splitext
-import re
 
 import xbmcvfs
 
 from .kodi_content import request
+from .resource_paths import PACK, pack_path, part as _part
 from .styles import local_image
 
-PACK = re.compile(r"resource\.images\.[a-z0-9]+(?:[._-][a-z0-9]+)*")
-PART = re.compile(r"[a-zA-Z0-9_ .()~-]{1,96}")
 EXTENSIONS = {".jpg", ".png"}
 MAX_CHOICES = 160
 MAX_PACKS = 32
@@ -21,16 +19,7 @@ PACK_PREVIEW_DIRECTORIES = 4
 
 
 def valid(uri):
-    if not isinstance(uri, str) or not uri.startswith("resource://") or len(uri) > 256:
-        return False
-    pack, _, path = uri.removeprefix("resource://").partition("/")
-    return (PACK.fullmatch(pack) is not None and bool(path)
-            and all(_part(part) for part in path.split("/"))
-            and splitext(path)[1].lower() in EXTENSIONS)
-
-
-def _part(part):
-    return isinstance(part, str) and PART.fullmatch(part) and not part.endswith(('.', ' '))
+    return pack_path(uri) and splitext(uri)[1].lower() in EXTENSIONS
 
 
 def available(uri):
@@ -42,7 +31,7 @@ def available(uri):
     return isinstance(addon, dict) and addon.get('enabled') is True and xbmcvfs.exists(uri)
 
 
-def packs():
+def packs(prefix=''):
     result = request("Addons.GetAddons", {"type": "kodi.resource.images", "enabled": True, "installed": True,
                                          "properties": ["name"],
                                          "limits": {"start": 0, "end": MAX_PACKS}})
@@ -52,7 +41,7 @@ def packs():
     output = []
     for row in rows[:MAX_PACKS]:
         addon = row.get("addonid") if isinstance(row, dict) else None
-        if not isinstance(addon, str) or not PACK.fullmatch(addon):
+        if not isinstance(addon, str) or not addon.startswith(prefix) or not PACK.fullmatch(addon):
             continue
         name = row.get("name")
         output.append((name if isinstance(name, str) and name else addon, addon))
@@ -114,7 +103,7 @@ def pack_art(addon):
     return sample[1] if sample else ''
 
 
-def choices(selected=None):
-    return list(islice(((f"{label} · {leaf}", uri) for label, addon in packs()
+def choices(selected=None, prefix=''):
+    return list(islice(((f"{label} · {leaf}", uri) for label, addon in packs(prefix)
                         if selected is None or addon == selected
                         for leaf, uri in _images(addon, MAX_DIRECTORIES)), MAX_CHOICES))

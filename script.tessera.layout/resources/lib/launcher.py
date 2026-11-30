@@ -15,6 +15,7 @@ import xbmcvfs
 from . import (adding, canvas_content, kodi_content, living, local_sources, migration,
                migration_ui, playlist_source, resource_art, styles, visual_selector)
 from .editor import Launcher
+from .resource_paths import ICON_PREFIX
 
 XML = 'TesseraHome.xml'
 DIRECTIONS = {1: 'left', 2: 'right', 3: 'up', 4: 'down'}
@@ -189,33 +190,46 @@ class Services:
                                               list_item=xbmcgui.ListItem)
 
     @staticmethod
-    def pick_resource(current=None):
+    def pick_resource(current=None, *, icons=False):
         dialog = xbmcgui.Dialog()
-        packs = resource_art.packs()
+        packs = resource_art.packs(ICON_PREFIX) if icons else resource_art.packs()
         if not packs:
-            dialog.ok('Tessera image packs',
-                      'Install an image collection from the Kodi Add-on repository, then return here.')
+            dialog.ok('Tessera icon packs' if icons else 'Tessera image packs',
+                      ('Install a skin icon pack from the Kodi Add-on repository, then return here.' if icons else
+                       'Install an image collection from the Kodi Add-on repository, then return here.'))
             return None
         current_pack = current.split('/')[2] if resource_art.valid(current) else None
         packs_rows = [visual_selector.Row(label, addon, visual_selector.Preview(resource_art.pack_art(addon)))
                       for label, addon in packs]
-        pack_index = visual_selector.select(dialog, 'Image pack', packs_rows, list_item=xbmcgui.ListItem,
+        pack_index = visual_selector.select(dialog, 'Skin icon pack' if icons else 'Image pack', packs_rows,
+                                             list_item=xbmcgui.ListItem,
                                             preselect=next((i for i, (_, addon) in enumerate(packs)
                                                             if addon == current_pack), -1))
         if pack_index is None:
             return None
         pack_name, pack_id = packs[pack_index]
-        images = resource_art.choices(pack_id)
+        images = resource_art.choices(pack_id, ICON_PREFIX) if icons else resource_art.choices(pack_id)
         if not images:
             dialog.ok(pack_name, 'This pack has no supported image files.')
             return None
         entries = [visual_selector.Row(label.removeprefix(pack_name + ' · '),
                                        pack_name + (' · Current' if uri == current else ''),
                                        visual_selector.Preview(uri)) for label, uri in images]
-        image_index = visual_selector.select(dialog, 'Preview installed image', entries, list_item=xbmcgui.ListItem,
+        image_index = visual_selector.select(dialog, 'Preview installed icon' if icons else 'Preview installed image',
+                                              entries, list_item=xbmcgui.ListItem,
                                              preselect=next((i for i, (_, uri) in enumerate(images)
                                                              if uri == current), -1))
         return images[image_index][1] if image_index is not None else None
+
+    @staticmethod
+    def browse_image(heading):
+        start = 'special://profile/'
+        selected = xbmcgui.Dialog().browseSingle(2, heading, 'local', defaultt=start)
+        return '' if selected == start else selected
+
+    @staticmethod
+    def translate_path(path):
+        return xbmcvfs.translatePath(path)
 
     @staticmethod
     def input(title, default):
@@ -346,6 +360,7 @@ def run_window(addon_path, store, return_key='', auto=False, startup_claimed=Fal
             window.close()
         else:
             ui.target = None
+        ui.discard_artwork()
 
     deadline = monotonic() + 5
     while xbmcgui.getCurrentWindowId() == active:

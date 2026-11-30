@@ -14,7 +14,9 @@ from .grid import GridState, Tile
 from .gridstore import GridStore, _replace, _unique_object
 from .layout import BY_KEY
 from . import local_sources, playlist_source
+from .artwork_store import ArtworkStore, valid_id
 from .presets import FACTORY
+from .resource_paths import icon_path, pack_path
 from .styles import BACKGROUND_ENUMS, TILE_ENUMS
 
 MAX_BYTES = 512 * 1024
@@ -52,18 +54,10 @@ def fields(value, required, optional=()):
     return type(value) is dict and set(required) <= value.keys() <= set(required) | set(optional)
 
 
-def pack_path(value):
-    if not text(value, 256) or not re.fullmatch(r'resource://resource\.images\.[a-z0-9]+(?:[._-][a-z0-9]+)*/.+', value):
-        return False
-    parts = value.split('/')[3:]
-    return (parts[-1].lower().endswith(('.jpg', '.png')) and all(
-        re.fullmatch(r'[a-zA-Z0-9_ .()~-]{1,96}', p) and not p.endswith(('.', ' ')) for p in parts))
-
-
 def appearance(a, background=False):
     enums = BACKGROUND_ENUMS if background else TILE_ENUMS
-    optional = ('theme', 'pack', 'info_region') if background else ('theme', 'art', 'pack', 'metadata', 'indicators')
-    require(fields(a, (), (*optional, *enums)),
+    optional = ('info_region',) if background else ('art', 'icon', 'metadata', 'indicators')
+    require(fields(a, (), ('theme', 'pack', 'local_art', *optional, *enums)),
             'Unexpected appearance fields.')
     require(a.get('theme', 'navy') in THEMES and a.get('art', 'auto') in ART_MODES
             and type(a.get('metadata', True)) is bool and type(a.get('indicators', False)) is bool,
@@ -71,6 +65,9 @@ def appearance(a, background=False):
     require(all(key not in a or a[key] in values for key, values in enums.items()),
             'Unknown appearance option.')
     require('pack' not in a or pack_path(a['pack']), 'Invalid image resource.')
+    require('local_art' not in a or valid_id(a['local_art']), 'Invalid local artwork identifier.')
+    icon = a.get('icon', 'auto')
+    require(icon in ('auto', 'hidden') or valid_id(icon) or icon_path(icon), 'Invalid tile icon.')
     require(type(a.get('info_region', False)) is bool, 'Invalid focused information option.')
 
 
@@ -207,6 +204,7 @@ Revision = tuple[bytes | None, ...]
 class CanvasStore:
     def __init__(self, profile, default=FACTORY):
         self.legacy = GridStore(profile, default)
+        self.artwork = ArtworkStore(profile)
         self.default = default
         root = Path(profile)
         self.path = root / f'canvas-v{VERSION}.json' if root.is_absolute() else None
@@ -249,16 +247,28 @@ class CanvasStore:
     def save(self, book):
         self._save(book, self._revision)
 
-    def _save(self, book, expected):
+    def save_with_artwork(self, book, pending):
+        self._save(book, self._revision, pending)
+
+    def _save(self, book, expected, pending=None):
         if self.path is None or self.backup_path is None or self.lock_path is None:
             raise OSError('No local profile path.')
         data = encode(book)
+        if pending is not None:
+            require(any(pending.id in (style.get('local_art'), style.get('icon'))
+                        for page in book.pages
+                        for style in (page.background, page.defaults, *(s['appearance'] for s in page.specs.values()))),
+                    'The image is not used by this canvas.')
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with write_lock(self.lock_path):
             current = tuple(existing(path) if path is not None else None for path in self._paths)
             previous, backup, *legacy = current
             if expected is not None and expected != current:
                 raise OSError('The canvas changed in another window. Reopen Tessera to edit it.')
+            if pending is not None:
+                # Canvas publication never references an asset that has not been
+                # published. A later write failure may leave a reusable asset.
+                self.artwork.publish(pending)
             if previous == data:
                 return
             if previous is not None:
