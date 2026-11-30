@@ -1,11 +1,13 @@
-"""Bounded v3 canvas documents. Only an explicit save replaces canvas.json."""
+"""Versioned canvas documents with atomic, revision-checked writes."""
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import asdict
 import json
 from pathlib import Path
 import re
+import sys
 
 from .canvas import ACTIONS, MAX_PAGES, THEMES, Book, Page
 from .grid import GridState, Tile
@@ -103,7 +105,7 @@ def decode(data):
     require(len(data) <= MAX_BYTES, 'Oversize canvas.')
     doc = json.loads(data.decode('utf-8'), object_pairs_hook=_unique_object)
     require(fields(doc, ('version', 'pages', 'active', 'reduced_motion', 'wrap')) and
-            integer(doc['version'], 3, 3) and type(doc['wrap']) is bool, 'Unknown canvas format.')
+            integer(doc['version'], 3, 4) and type(doc['wrap']) is bool, 'Unknown canvas format.')
     require(type(doc['pages']) is list and 1 <= len(doc['pages']) <= MAX_PAGES, 'Invalid page count.')
     pages = []
     ids: set[str] = set()
@@ -137,7 +139,7 @@ def encode(book):
             all(type(p) is Page and type(p.grid) is GridState for p in book.pages), 'Expected a canvas book.')
     motion = book.pages[0].grid.reduced_motion
     require(all(p.grid.reduced_motion == motion for p in book.pages), 'Inconsistent motion preference.')
-    doc = {'version': 3, 'active': book.active, 'wrap': book.wrap, 'reduced_motion': motion, 'pages': [
+    doc = {'version': 4, 'active': book.active, 'wrap': book.wrap, 'reduced_motion': motion, 'pages': [
         {'id': p.id, 'name': p.name, 'focus': p.focus, 'background': p.background, 'defaults': p.defaults,
          'tiles': [asdict(t) for t in p.grid.tiles], 'specs': p.specs} for p in book.pages]}
     data = (json.dumps(doc, sort_keys=True, separators=(',', ':'), ensure_ascii=False)+'\n').encode('utf-8')
@@ -145,44 +147,81 @@ def encode(book):
     return data
 
 
-def read(path):
-    with path.open('rb') as stream:
-        data = stream.read(MAX_BYTES+1)
-    return decode(data), data
+def existing(path):
+    try:
+        with path.open('rb') as stream:
+            return stream.read(MAX_BYTES + 1)
+    except FileNotFoundError:
+        return None
+
+
+@contextmanager
+def write_lock(path):
+    # Keep the lock inode stable across processes. The OS releases it on exit.
+    with path.open('a+b') as lock:
+        lock.seek(0)
+        if sys.platform == 'win32':
+            import msvcrt
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
 
 
 class CanvasStore:
     def __init__(self, profile, default=FACTORY):
         self.legacy = GridStore(profile, default)
         self.default = default
-        self.path = Path(profile) / 'canvas.json' if Path(profile).is_absolute() else None
+        root = Path(profile)
+        self.path = root / 'canvas-v4.json' if root.is_absolute() else None
         self.backup_path = self.path.with_suffix('.json.bak') if self.path else None
+        self.lock_path = self.path.with_suffix('.lock') if self.path else None
+        self.prior_paths = (root / 'canvas.json', root / 'canvas.json.bak') if self.path else ()
+        self._revision: tuple[bytes | None, bytes | None] | None = None
 
     def load(self):
         problem = ''
-        for path in (self.path, self.backup_path):
-            if path is None:
-                break
+        data = []
+        for path in (self.path, self.backup_path, *self.prior_paths):
+            if path is not None:
+                try:
+                    data.append(existing(path))
+                except OSError:
+                    data.append(None)
+                    problem = 'Saved canvas unreadable; using the previous layout.'
+        if self.path:
+            self._revision = (data[0], data[1])
+        for index, document in enumerate(data):
+            if document is None:
+                continue
             try:
-                return read(path)[0], '' if path == self.path else 'Using the previous saved canvas.'
-            except FileNotFoundError:
-                pass
-            except (ValueError, OSError, RecursionError):
+                notice = 'Using the previous saved canvas.' if index in (1, 3) or problem else ''
+                return decode(document), notice
+            except (ValueError, RecursionError):
                 problem = 'Saved canvas unreadable; using the previous layout.'
         grid, notice = self.legacy.load()
         return Book.from_grid(grid), problem or notice
 
     def save(self, book):
-        if self.path is None or self.backup_path is None:
+        if self.path is None or self.backup_path is None or self.lock_path is None:
             raise OSError('No local profile path.')
         data = encode(book)
-        try:
-            _, previous = read(self.path)
-        except (FileNotFoundError, ValueError, RecursionError):
-            previous = None
-        if previous == data:
-            return
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        if previous is not None:
-            _replace(self.backup_path, previous)
-        _replace(self.path, data)
+        with write_lock(self.lock_path):
+            previous, backup = existing(self.path), existing(self.backup_path)
+            if self._revision is not None and self._revision != (previous, backup):
+                raise OSError('The canvas changed in another window. Reopen Mosaic to edit it.')
+            if previous == data:
+                return
+            if previous is not None:
+                try:
+                    decode(previous)
+                except (ValueError, RecursionError):
+                    pass
+                else:
+                    _replace(self.backup_path, previous)
+                    backup = previous
+            self._revision = (previous, backup)
+            _replace(self.path, data)
+            self._revision = (data, backup)

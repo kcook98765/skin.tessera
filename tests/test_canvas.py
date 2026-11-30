@@ -103,6 +103,30 @@ class CanvasTests(unittest.TestCase):
 
 
 class CanvasStoreTests(unittest.TestCase):
+    def test_v3_import_does_not_replace_previous_version_files(self):
+        original = Book.from_grid(MINIMAL)
+        legacy = encode(original).replace(b'"version":4', b'"version":3')
+        old = self.profile / 'canvas.json'
+        old.write_bytes(legacy)
+        self.assertEqual(self.store.load(), (original, ''))
+        self.assertFalse(self.store.path.exists())
+        model = Canvas(original)
+        model.add_page('New')
+        model.commit(self.store.save)
+        self.assertEqual(old.read_bytes(), legacy)
+        self.assertEqual(json.loads(self.store.path.read_bytes())['version'], 4)
+
+    def test_open_store_refuses_to_overwrite_a_later_saved_revision(self):
+        original = Book.from_grid(MINIMAL)
+        self.store.save(original)
+        stale = CanvasStore(self.profile)
+        self.assertEqual(stale.load()[0], original)
+        changed = replace(original, pages=(replace(original.page, name='Later'),))
+        self.store.save(changed)
+        with self.assertRaisesRegex(OSError, 'changed in another window'):
+            stale.save(original)
+        self.assertEqual(CanvasStore(self.profile).load()[0], changed)
+
     def test_typed_media_identities_round_trip_without_widening_legacy_fields(self):
         examples = [
             {'kind': 'song', 'title': 'Single', 'album': 'Record', 'artist': 'Trio', 'year': 2020,
@@ -174,7 +198,7 @@ class CanvasStoreTests(unittest.TestCase):
             c.commit(self.store.save)
         self.assertEqual(self.store.path.read_bytes(), b)
         self.assertTrue(c.pending)
-        self.assertCountEqual(self.profile.iterdir(), [self.store.path, self.store.backup_path])
+        self.assertCountEqual(self.profile.iterdir(), [self.store.path, self.store.backup_path, self.store.lock_path])
         c.commit(self.store.save)
         self.assertEqual(self.store.load()[0], c.book)
 
@@ -202,7 +226,7 @@ class CanvasStoreTests(unittest.TestCase):
             wrong.append(with_page(background={'pack': pack}))
         wrong.append(with_page(specs={key: dict(MOVIE, action='RunScript(example)')}))
         invalid = [json.dumps(obj).encode() for obj in wrong]
-        invalid += [original.replace(b'"version":3', b'"version":3,"version":3'), b'x'*(MAX_BYTES+1)]
+        invalid += [original.replace(b'"version":4', b'"version":4,"version":4'), b'x'*(MAX_BYTES+1)]
         for data in invalid:
             with self.subTest(prefix=data[:80]), self.assertRaises(ValueError):
                 decode(data)
