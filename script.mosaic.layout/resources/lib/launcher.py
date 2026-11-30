@@ -18,6 +18,8 @@ BACK_ACTIONS = (9, 10, 92)
 class MosaicWindow(xbmcgui.WindowXML):
     """Never change focus, close a window or wait for I/O from a GUI callback."""
 
+    events: deque[tuple[str, int | None]]
+
     def onInit(self):
         self.events.append(("init", None))
 
