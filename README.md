@@ -2,6 +2,8 @@
 
 Mosaic is a television home screen you can arrange using a directional remote. Put shortcuts, local media, people, widgets and decorative tiles on your own pages. Open **Edit Home** to pick up a tile and move it on the same page or carry it to the next. Mosaic uses Kodi's library, native dialogs and standard windows.
 
+In Kodi's library, use **Add to Mosaic** from a supported item's context menu. Choose a page, accept its default style or choose a preset, and confirm. In a movie's information dialog, highlight a cast member and press Down for **Add actor to Mosaic**. Actors, sets and shows can also generate an editable page of local titles.
+
 ## Install on Kodi 21.3 Omega
 
 1. Copy the two ZIPs from `dist/` to a location Kodi can browse. The files and their SHA-256 checksums are listed in `dist/SHA256SUMS`.
@@ -24,6 +26,7 @@ You can return to Estuary from **Settings → Interface → Skin**. Mosaic's sav
 | Resize a tile | In editing mode, press Up from the top row and choose **Resize**. Select the tile and footprint, review the preview, then press Select to save or Back to cancel. |
 | Manage pages | In the edit toolbar choose **Canvas** to add, rename, reorder or remove a page, set its background or default tile appearance, arrange its tiles or change wrapping. Review the preview before saving. |
 | Customize a tile | In the edit toolbar choose **Tile** to add a tile or change its content, appearance or action. Preview and save with Select or cancel with Back. |
+| Theme a page | Choose **Canvas → Page theme** in the edit toolbar. Select saves the preview and Back cancels it. Cinema and Science fiction can show local fanart as you change focus. |
 | Reduce movement | Use **Reduce motion** to switch to immediate tile and page placement. |
 | Browse a library widget | Select **Recently Added** or **Continue Watching**. Select a media row for its options. Back returns to Home. |
 
@@ -31,7 +34,7 @@ A blocked fit leaves the preview in its last valid position. Large tiles can swa
 
 For optional photography or artwork, open **Add-ons → Install from repository → Kodi Add-on repository → Image collections** and install a pack such as **Skin Backgrounds – Titanium**. In Mosaic's tile or page appearance menu, choose **Resource image**, select an image from the installed pack and confirm the preview.
 
-See [0.3 canvas design and recovery](docs/CANVAS-ARCHITECTURE.md), [native qualification and Media Review](docs/CANVAS-REPORT.md) and [artwork research](docs/CANVAS-RESEARCH.md).
+See the [0.4 contextual guide and layout upgrade](docs/CONTEXTUAL-DESIGN.md), [qualification and Media Review](docs/CONTEXTUAL-REPORT.md), and [0.3 baseline report](docs/CANVAS-REPORT.md).
 
 ## Build locally
 
