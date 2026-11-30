@@ -1,8 +1,8 @@
 # Tessera for Kodi
 
-**Your media, your mosaic**
+![Tessera — Your media, your mosaic](skin.tessera/resources/fanart.jpg)
 
-Tessera is experimental software. Stock Kodi 21.3 Omega has runtime coverage. Kodi 22 Piers has static validation. Physical remotes and devices remain open qualification targets.
+Tessera is experimental software. This branch builds a local 0.7.0 candidate. The [0.6.2 baseline](docs/BASELINE.md) has runtime coverage on stock Kodi 21.3 Omega and static validation for Kodi 22 Piers. Physical remotes and devices remain open qualification targets.
 
 Tessera is a television home screen you can arrange using a directional remote. Put shortcuts, local media, people, widgets and decorative tiles on your own pages. Open **Edit Home** to pick up a tile and move it on the same page or carry it to the next. Tessera uses Kodi's library, native dialogs and standard windows.
 
@@ -10,8 +10,8 @@ In Kodi's library, use **Add to Tessera** from a supported item's context menu. 
 
 ## Install on Kodi 21.3 Omega
 
-1. Copy both ZIPs from `dist/tessera-0.6.2/` to a location Kodi can browse. Their SHA-256 checksums are in the same folder. To recreate them from source, see [Build locally](#build-locally).
-2. In Kodi, open **Add-ons → Install from zip file**. Install `script.tessera.layout-0.6.2.zip` first and `skin.tessera-0.6.2.zip` second. Review Kodi's normal local ZIP confirmation if it appears.
+1. Copy both ZIPs from `dist/tessera-0.7.0/` to a location Kodi can browse. Their SHA-256 checksums are in the same folder. To create them from source, see [Build locally](#build-locally).
+2. In Kodi, open **Add-ons → Install from zip file**. Install `script.tessera.layout-0.7.0.zip` first and `skin.tessera-0.7.0.zip` second. Review Kodi's normal local ZIP confirmation if it appears.
 3. Open **Settings → Interface → Skin**, select **Tessera**, and choose **Yes** to keep it.
 4. Return to Home to open Tessera. The underlying Home also has **Open Tessera** and **Settings** buttons.
 
@@ -59,9 +59,11 @@ Use Python 3.11 or newer for the ZIP builder. Run from this repository:
 ```sh
 python3 -B -m unittest discover -s tests
 python3 tools/package.py
-(cd dist/tessera-0.6.2 && sha256sum -c SHA256SUMS)
+(cd dist/tessera-0.7.0 && sha256sum -c SHA256SUMS)
 ```
 
 The generated launcher XML and PNG assets are included in source. To regenerate them after design changes, run `python3 -B tests/build_visuals.py` with Pillow installed. Kodi itself needs no pip packages, Lab server or Toolkit to run Tessera.
+
+For the icons, fanarts and startup image, see the [editable brand source, renderer and attribution](docs/brand/README.md).
 
 The skin includes Omega's standard Estuary windows with their original notices. See [skin attribution](skin.tessera/NOTICE.md) and the [companion license](script.tessera.layout/LICENSE).

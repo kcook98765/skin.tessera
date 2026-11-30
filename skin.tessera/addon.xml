@@ -1,19 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<addon id="skin.tessera" version="0.6.2" name="Tessera" provider-name="Tessera contributors">
+<addon id="skin.tessera" version="0.7.0" name="Tessera" provider-name="Tessera contributors">
     <requires>
         <import addon="xbmc.gui" version="5.17.0"/>
-        <import addon="script.tessera.layout" version="0.6.2"/>
+        <import addon="script.tessera.layout" version="0.7.0"/>
     </requires>
     <extension point="xbmc.gui.skin" debugging="false">
         <res width="1920" height="1080" aspect="16:9" default="true" folder="xml"/>
     </extension>
     <extension point="xbmc.addon.metadata">
-        <summary lang="en_GB">An interactive tile home for Kodi</summary>
-        <description lang="en_GB">Arrange and customize your Kodi home with a directional remote.</description>
+        <summary lang="en_GB">A customizable mosaic home screen for Kodi</summary>
+        <description lang="en_GB">Your media, your mosaic
+
+Arrange your Kodi home with a directional remote. Create pages of shortcuts, local media, widgets and decorative tiles while keeping Kodi's standard library windows and dialogs.</description>
         <platform>all</platform>
-        <license>GPL-2.0-only for code; CC BY-SA 4.0 for inherited Estuary artwork</license>
+        <license>GPL-2.0-only for code; CC BY-SA 4.0 for brand artwork and inherited Estuary artwork unless otherwise noted</license>
+        <source>https://github.com/kcook98765/skin.tessera</source>
+        <website>https://github.com/kcook98765/skin.tessera</website>
         <assets>
             <icon>resources/icon.png</icon>
+            <fanart>resources/fanart.jpg</fanart>
         </assets>
     </extension>
 </addon>
