@@ -1,6 +1,6 @@
 # Mosaic for Kodi
 
-Mosaic is a television home screen you can rearrange using a directional remote. Browse your tiles, open **Edit Home**, pick up a tile, and move it directly on the same screen. Mosaic uses Kodi's library, native dialogs and standard windows.
+Mosaic is a television home screen you can arrange using a directional remote. Put shortcuts, local media, people, widgets and decorative tiles on your own pages. Open **Edit Home** to pick up a tile and move it on the same page or carry it to the next. Mosaic uses Kodi's library, native dialogs and standard windows.
 
 ## Install on Kodi 21.3 Omega
 
@@ -16,17 +16,22 @@ You can return to Estuary from **Settings → Interface → Skin**. Mosaic's sav
 | Task | Controls |
 | --- | --- |
 | Open a tile | Use the directional buttons to focus it and press Select. |
+| Change pages | Press Left or Right past the last focusable tile in that direction. Each page remembers your last tile; on a first visit Mosaic picks a tile near the arrival edge. |
 | Enter editing | From the top row, press Up to **Edit Home**, then Select. |
 | Pick up and move | Focus a tile and press Select. Move one cell at a time with the arrows. The carried tile stays highlighted. |
+| Carry a tile to another page | Move it to the left or right edge and press outward. Mosaic previews the transfer if the destination edge has room for the full tile. Back returns the tile to its original page and position. |
 | Save or cancel | Select places the tile. Back discards the current preview. Back again leaves Edit Home. |
 | Resize a tile | In editing mode, press Up from the top row and choose **Resize**. Select the tile and footprint, review the preview, then press Select to save or Back to cancel. |
-| Change the layout | In the edit toolbar, choose Add, Remove, Undo, automatic arrangement, or a preset. Review changes before saving. |
-| Reduce movement | Use **Reduce motion** to switch to immediate placement. |
+| Manage pages | In the edit toolbar choose **Canvas** to add, rename, reorder or remove a page, set its background or default tile appearance, arrange its tiles or change wrapping. Review the preview before saving. |
+| Customize a tile | In the edit toolbar choose **Tile** to add a tile or change its content, appearance or action. Preview and save with Select or cancel with Back. |
+| Reduce movement | Use **Reduce motion** to switch to immediate tile and page placement. |
 | Browse a library widget | Select **Recently Added** or **Continue Watching**. Select a media row for its options. Back returns to Home. |
 
-A blocked fit leaves the previously valid preview in place. A large tile can swap with a single neighbor when both rectangles fit. For layouts with little free space, try moving a tile to an empty cell or preview a different preset.
+A blocked fit leaves the preview in its last valid position. Large tiles can swap with one neighbor if both rectangles fit. Each page has its own 4 × 4 grid. A page containing only decorative tiles can still be reached and edited.
 
-See [layout storage and recovery](docs/LAYOUT.md), [native qualification](docs/QUALIFICATION.md) and [architecture](docs/ARCHITECTURE.md).
+For optional photography or artwork, open **Add-ons → Install from repository → Kodi Add-on repository → Image collections** and install a pack such as **Skin Backgrounds – Titanium**. In Mosaic's tile or page appearance menu, choose **Resource image**, select an image from the installed pack and confirm the preview.
+
+See [0.3 canvas design and recovery](docs/CANVAS-ARCHITECTURE.md), [0.2 native qualification](docs/QUALIFICATION.md) and [artwork research](docs/CANVAS-RESEARCH.md).
 
 ## Build locally
 
