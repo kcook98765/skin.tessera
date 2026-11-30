@@ -20,6 +20,10 @@ XML = 'TesseraHome.xml'
 DIRECTIONS = {1: 'left', 2: 'right', 3: 'up', 4: 'down'}
 BACK_ACTIONS = (9, 10, 92)
 REQUEST = kodi_content.request
+STARTUP_TOKEN = 'Tessera.Startup'
+STARTUP_OVERLAY = 'Tessera.StartupOverlay'
+STARTUP_IMAGE = 'special://skin/resources/splash.png'
+STARTUP_SECONDS = 1.2
 
 
 def profile():
@@ -231,6 +235,7 @@ class Services:
 class TesseraWindow(xbmcgui.WindowXML):
     events: deque[tuple[str, str | int | None]]
     clicked = 0
+    startup_input = False
 
     def onInit(self):
         self.events.append(('init', None))
@@ -238,10 +243,13 @@ class TesseraWindow(xbmcgui.WindowXML):
     def onClick(self, controlId):
         # Omega dispatches native button click *before* onAction. Keep the hit
         # for pointer activation; remote Select is consumed just once below.
+        self.startup_input = True
         self.clicked = controlId
 
     def onAction(self, action):
         code = action.getId()
+        if code:
+            self.startup_input = True
         if code in DIRECTIONS:
             self.events.append(('direction', DIRECTIONS[code]))
         elif code == 7:
@@ -257,7 +265,20 @@ def auto_allowed():
     return xbmcgui.getCurrentWindowId() == 10000 and xbmc.getSkinDir() == 'skin.tessera'
 
 
-def run_window(addon_path, store, return_key='', auto=False):
+def startup_blocked():
+    return xbmc.getCondVisibility('Player.HasMedia | Skin.HasSetting(Tessera.DisableStartupSplash)')
+
+
+def claim_startup(home):
+    if home.getProperty(STARTUP_TOKEN) != 'pending':
+        return None
+    # Keep a session marker on native Home, across launcher closes/reloads.
+    # Spend it even when disabled or playing so a later Home cannot replay it.
+    home.setProperty(STARTUP_TOKEN, 'spent')
+    return None if startup_blocked() else monotonic() + STARTUP_SECONDS
+
+
+def run_window(addon_path, store, return_key='', auto=False, startup_until=None):
     monitor = xbmc.Monitor()
     window = TesseraWindow(XML, addon_path, 'Default', '1080i')
     window.events = deque()
@@ -269,10 +290,17 @@ def run_window(addon_path, store, return_key='', auto=False):
     marker = uuid4().hex
     if auto and not auto_allowed():
         return None
+    if (auto and startup_until is not None and not ui.grid.page.grid.reduced_motion
+            and not startup_blocked() and xbmcvfs.exists(STARTUP_IMAGE) and monotonic() < startup_until):
+        window.setProperty(STARTUP_OVERLAY, STARTUP_IMAGE)
+    else:
+        startup_until = None
     window.show()
     active = xbmcgui.getCurrentWindowId()
     window.setProperty('Tessera.Launcher', marker)
     if xbmcgui.Window(active).getProperty('Tessera.Launcher') != marker:
+        if startup_until is not None:
+            window.clearProperty(STARTUP_OVERLAY)
         return None
     ui.owns_window = lambda: xbmcgui.getCurrentWindowId() == active
     try:
@@ -280,6 +308,10 @@ def run_window(addon_path, store, return_key='', auto=False):
         while not ui.done and not monitor.abortRequested():
             if xbmcgui.getCurrentWindowId() != active:
                 return None
+            if startup_until is not None and (window.startup_input or monotonic() >= startup_until
+                                               or startup_blocked()):
+                window.clearProperty(STARTUP_OVERLAY)
+                startup_until = None
             for _ in range(len(window.events)):
                 ui.handle(*window.events.popleft())
                 if ui.done:
@@ -297,6 +329,8 @@ def run_window(addon_path, store, return_key='', auto=False):
                 else:
                     monitor.waitForAbort(0.025)
     finally:
+        if startup_until is not None:
+            window.clearProperty(STARTUP_OVERLAY)
         home.setProperty(session_property, ui.session())
         if xbmcgui.getCurrentWindowId() == active:
             window.close()

@@ -2449,5 +2449,15 @@
             <textcolor>FFF3F5F2</textcolor>
             <aligny>center</aligny>
         </control>
+        <control type="image">
+            <left>0</left>
+            <top>0</top>
+            <width>1920</width>
+            <height>1080</height>
+            <texture background="true">$INFO[Window.Property(Tessera.StartupOverlay)]</texture>
+            <aspectratio>keep</aspectratio>
+            <visible>!String.IsEmpty(Window.Property(Tessera.StartupOverlay)) + !Player.HasMedia</visible>
+            <animation effect="fade" start="100" end="0" delay="1200" time="1">WindowOpen</animation>
+        </control>
     </controls>
 </window>

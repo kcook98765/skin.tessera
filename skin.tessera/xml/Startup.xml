@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <window>
+	<!-- Match the configured destination, never the current window's title. -->
+	<onload condition="String.IsEmpty(Window(Home).Property(Tessera.Startup)) + [String.IsEqual(System.StartupWindow,home) | String.IsEqual(System.StartupWindow,10000)]">SetProperty(Tessera.Startup,pending,home)</onload>
 	<onload>ReplaceWindow($INFO[System.StartupWindow])</onload>
 	<controls />
 </window>
