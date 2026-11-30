@@ -1,5 +1,9 @@
 # Tessera for Kodi
 
+**Your media, your mosaic**
+
+Tessera is experimental software. Stock Kodi 21.3 Omega has runtime coverage. Kodi 22 Piers has static validation. Physical remotes and devices remain open qualification targets.
+
 Tessera is a television home screen you can arrange using a directional remote. Put shortcuts, local media, people, widgets and decorative tiles on your own pages. Open **Edit Home** to pick up a tile and move it on the same page or carry it to the next. Tessera uses Kodi's library, native dialogs and standard windows.
 
 In Kodi's library, use **Add to Tessera** from a supported item's context menu. Choose a page, accept its default style or choose a preset, and confirm. In a movie's information dialog, highlight a cast member and press Down for **Add actor**. Actors, sets, genres and shows can also generate an editable page of local titles.
@@ -46,9 +50,7 @@ Use **Tile → Add content tile** for **Kodi favourite**, **Favourites collectio
 
 Choose **Canvas → Page background → Tile spacing** for spacious, standard or compact gutters without moving tiles. From the same menu, choose a resource image and **Rotating resource images** to cycle through its installed pack, or choose **Now-playing artwork** for local Kodi artwork. Use **Tessera wordmark** to hide the logo and name on a page. [Content formats and compatibility](docs/TESSERA-DESIGN.md)
 
-The [0.6.2 qualification report](docs/TESSERA-REPORT.md) includes private native Media Review recordings.
-
-Historical Mosaic material: [0.5 living-media guide](docs/LIVING-DESIGN.md), [0.5 qualification and Media Review](docs/LIVING-REPORT.md), [0.4 contextual milestone](docs/CONTEXTUAL-REPORT.md) and [0.3 baseline](docs/CANVAS-REPORT.md).
+See the [0.6.2 qualification summary](docs/BASELINE.md) and [layout and compatibility guide](docs/TESSERA-DESIGN.md). Report reproducible issues through the repository issue tracker with your Kodi version and platform. Contributions go through focused branches and pull requests.
 
 ## Build locally
 
