@@ -18,6 +18,15 @@ Add-on directories are an explicit source choice. URL parameters, nested and arb
 
 The page background accepts optional `density` (`spacious`, `standard`, `compact`), `wordmark` (boolean), `mode` and `rotation` (30, 60 or 300 seconds). A missing density uses the exact earlier standard geometry. Only the rendered tile rectangles and their matching hit targets change. Grid occupancy, focus order and tile placements keep their existing meaning.
 
+Tile appearance and page tile defaults share the same optional keys. Explicit tile values take precedence over page defaults. Omitting a value allows inheritance and preserves the preset's original behavior when neither level specifies a value. Content, activation and grid placement are stored separately from appearance.
+
+| Optional values since 0.8.5 | Effect |
+| --- | --- |
+| `foreground_anchor`, `foreground_size` | Nine anchors or `preset`. Size accepts `preset` or 25, 50, 75 and 100 percent of the safe image size. The foreground keeps its aspect ratio. |
+| `foreground_tint`, `foreground_opacity` | The original image colors or a palette tint, and opacity from 0 to 100 in steps of 25. Covers and collection strips retain their original treatment. |
+| `background_opacity` | Opacity of the tile's background image from 0 to 100 in steps of 25. The tile base and page backdrop remain separate. |
+| `show_title` | An explicit boolean that changes the painted title. The tile name, metadata and playback indicators retain their respective settings. |
+
 Rotating mode uses a selected image's installed Kodi resource pack and advances through its list on the active page. Now-playing mode uses local artwork reported by Kodi player labels while Home is visible, with a five-second update interval. Both pause during editing, apart from the first draw of an explicit appearance preview. A removed pack or unavailable player artwork falls back to the configured page backdrop. The existing focused-fanart mode retains its focus debounce. The image layer uses Kodi's own fade when motion is enabled. [Kodi information labels](https://kodi.wiki/view/InfoLabels), [Kodi image resources](https://kodi.tv/addons/omega/category/image-collections/)
 
 Backing up a layout before installing a previous Tessera version preserves the existing rollback path. The release reads older version 5 layouts and adds optional values and new source kinds. Older packages have their own retained, independently verified layout snapshots.

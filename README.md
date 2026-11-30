@@ -17,10 +17,10 @@ In Kodi's library, use **Add to Tessera** from a supported item's context menu. 
 | ![Edit Home preview with the Movies tile picked up](script.tessera.layout/resources/screenshots/08-move.jpg) | ![Screenings page with a rotating playlist pick, movie progress and clock](skin.tessera/resources/screenshots/10-living.jpg) |
 | **Layout templates** | **Artwork choices** |
 | ![Cinema showcase template selected with a four-by-four layout preview](docs/screenshots/template-preview.png) | ![Artwork selector with a preview of the Signal Archive fanart](docs/screenshots/artwork-preview.png) |
-| **Composed style preview** | **Independent tile artwork** |
-| ![Showcase preset preview combining a local photo, title and foreground icon](docs/screenshots/composed-preset.png) | ![The same background and icon applied on the Screening Room canvas](docs/screenshots/layered-artwork.png) |
+| **Foreground position picker** | **Tint preview on the canvas** |
+| ![Bottom-left foreground anchor shown in a three-by-three diagram above the caption area](docs/screenshots/foreground-position.png) | ![A large tinted icon above its caption and independent background during preview](docs/screenshots/foreground-tint.png) |
 
-These 1280 × 720 screenshots are from native Kodi Lab sessions on Kodi 21.3 Omega with a synthetic profile. The bottom row shows 0.8.3. Browse the original [skin gallery](skin.tessera/resources/screenshots) and [companion gallery](script.tessera.layout/resources/screenshots).
+These 1280 × 720 screenshots are from native Kodi Lab sessions on Kodi 21.3 Omega with a synthetic profile. The bottom row shows 0.8.5. Browse the original [skin gallery](skin.tessera/resources/screenshots) and [companion gallery](script.tessera.layout/resources/screenshots).
 
 ## Install on Kodi 21.3 Omega
 
