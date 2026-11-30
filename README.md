@@ -31,7 +31,7 @@ A blocked fit leaves the preview in its last valid position. Large tiles can swa
 
 For optional photography or artwork, open **Add-ons → Install from repository → Kodi Add-on repository → Image collections** and install a pack such as **Skin Backgrounds – Titanium**. In Mosaic's tile or page appearance menu, choose **Resource image**, select an image from the installed pack and confirm the preview.
 
-See [0.3 canvas design and recovery](docs/CANVAS-ARCHITECTURE.md), [0.2 native qualification](docs/QUALIFICATION.md) and [artwork research](docs/CANVAS-RESEARCH.md).
+See [0.3 canvas design and recovery](docs/CANVAS-ARCHITECTURE.md), [native qualification and Media Review](docs/CANVAS-REPORT.md) and [artwork research](docs/CANVAS-RESEARCH.md).
 
 ## Build locally
 
