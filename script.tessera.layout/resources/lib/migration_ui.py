@@ -21,7 +21,7 @@ def import_canvas(store, legacy_profile, dialog):
         use_backup = True
     tiles = sum(len(page.grid.tiles) for page in book.pages)
     source = 'the last saved Mosaic backup' if use_backup else 'the saved Mosaic layout'
-    message = f'Copy {len(book.pages)} pages and {tiles} tiles from {source}?\nMosaic keeps its original data.'
+    message = f'Copy {len(book.pages)} pages and {tiles} tiles from {source}?\nThe original layout data stays in place.'
     if not dialog.yesno('Import Mosaic layout', message):
         return None
     return migration.import_legacy(store, legacy_profile, use_backup=use_backup, expected=details)
