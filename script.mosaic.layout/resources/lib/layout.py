@@ -25,7 +25,14 @@ TILES = (
     Tile("files", "File manager", "STORAGE", "ActivateWindow(FileManager)"),
     Tile("settings", "Settings", "SYSTEM", "ActivateWindow(Settings)"),
 )
-BY_KEY = {tile.key: tile for tile in TILES}
+EXTRA_TILES = (
+    Tile("live-tv", "Live TV", "PVR", "ActivateWindow(TVChannels)"),
+    Tile("recordings", "Recordings", "PVR", "ActivateWindow(TVRecordings)"),
+    Tile("recently-added", "Recently Added", "LIBRARY WIDGET", ""),
+    Tile("continue-watching", "Continue Watching", "LIBRARY WIDGET", ""),
+    Tile("playlists", "Playlists", "VIDEO", "ActivateWindow(Videos,special://videoplaylists/,return)"),
+)
+BY_KEY = {tile.key: tile for tile in (*TILES, *EXTRA_TILES)}
 DEFAULT_ORDER = tuple(tile.key for tile in TILES)
 COLUMNS = 4
 
@@ -33,7 +40,7 @@ COLUMNS = 4
 def validate_order(value):
     if (not isinstance(value, (list, tuple)) or len(value) != len(TILES)
             or not all(isinstance(key, str) for key in value)
-            or set(value) != BY_KEY.keys()):
+            or set(value) != set(DEFAULT_ORDER)):
         raise ValueError("expected one of each known tile")
     return tuple(value)
 
