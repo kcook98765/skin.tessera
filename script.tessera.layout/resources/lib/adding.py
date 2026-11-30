@@ -6,9 +6,10 @@ from itertools import islice
 from typing import NamedTuple
 from uuid import uuid4
 
+from . import preview_options as options, styles
 from .canvas import Book, MAX_PAGES, Page, instance_id
 from .canvasstore import MAX_BYTES, NAMED, SOURCE_KINDS, reference, text
-from .grid import Grid, GridState, SIZE
+from .grid import Grid, GridState
 
 PRESETS = ('card', 'poster', 'fanart', 'portrait', 'minimal', 'compact', 'progress')
 MEMBER_KINDS = {'actor': ('movie', 'tvshow', 'episode'), 'set': ('movie',), 'tvshow': ('episode',),
@@ -125,9 +126,8 @@ def preview_source_page(book, name, refs):
     return Preview(replace(book, pages=book.pages + (page,)), page.id, tuple(keys))
 
 
-def _select(dialog, title, options):
-    i = dialog.select(title, options)
-    return i if 0 <= i < len(options) else None
+def _select(dialog, title, labels):
+    return options.choice_index(dialog.select(title, labels), len(labels))
 
 
 def season_label(ref):
@@ -135,21 +135,63 @@ def season_label(ref):
     return f'{ref["title"]} · {suffix}'
 
 
-def choose_preview(book, ref, dialog, members, *, confirm=True):
-    """Drive native choices and confirmation without saving. Back returns None."""
+def _destination_previews(book, occupancy, labels):
+    full = [f'{n} (current)' if page.id == book.active else str(n)
+            for n, (page, free) in enumerate(occupancy, 1) if not free]
+    summary = 'Full: ' + ('page ' if len(full) == 1 else 'pages ') + ', '.join(full) if full else ''
+
+    def detail(*parts):
+        return ' · '.join(filter(None, (*parts, summary)))
+
+    visual_labels, previews = [], []
+    selected = -1
+    for page, free in occupancy:
+        if not free:
+            continue
+        i = len(visual_labels)
+        current = page.id == book.active
+        if current:
+            selected = i
+        marker = 'Current page' if current else ''
+        visual_labels.append(' · '.join(filter(None, (labels[i], marker, options.space_detail(free)))))
+        preview = options.page_preview(page, marker)
+        preview['detail'] = detail(preview['detail'])
+        previews.append(preview)
+
+    new_labels = labels[len(visual_labels):]
+    if new_labels:
+        visual_labels.extend(new_labels)
+        previews.append({'detail': detail('Start an empty 4×4 page', options.space_detail(len(options.EMPTY_CELLS))),
+                         'cells': options.EMPTY_CELLS})
+        if len(new_labels) > 1:
+            preview = options.footprint_preview(2, 2, options.THEME_COLORS['navy'])
+            preview['detail'] = detail('2 × 2 subject tile and up to six related titles')
+            previews.append(preview)
+    return visual_labels, previews, selected
+
+
+def choose_preview(book, ref, dialog, members, *, confirm=True, visual_choose=None, artwork=None):
+    """Choose and confirm without saving. Optional visual_choose replaces only selects."""
     title = ref.get('name') or ref.get('title') or ref.get('leaf') or ref['kind'].title()
     if ref['kind'] == 'season':
         title = season_label(ref)
-    pages = [p for p in book.pages if sum(t.width*t.height for t in p.grid.tiles) < SIZE*SIZE]
-    options = [f'{book.pages.index(p)+1}. {p.name}' for p in pages]
+    occupancy = [(p, options.free_cells(p.grid.tiles)) for p in book.pages]
+    available = [(n, p) for n, (p, free) in enumerate(occupancy, 1) if free]
+    pages = [p for _, p in available]
+    labels = [f'{n}. {p.name}' for n, p in available]
     if len(book.pages) < MAX_PAGES:
-        options.append('Create a new page…')
+        labels.append('Create a new page…')
         if ref['kind'] in MEMBER_KINDS:
-            options.append('Generate a page with related titles…')
-    if not options:
+            labels.append('Generate a page with related titles…')
+    if not labels:
         raise AddError('All eight pages are full.')
     destination_title = 'Choose a page with free space' if len(pages) < len(book.pages) else 'Choose page'
-    dest = _select(dialog, 'Add to Tessera · ' + destination_title, options)
+    caption = 'Add to Tessera · ' + destination_title
+    if visual_choose is None:
+        dest = _select(dialog, caption, labels)
+    else:
+        visual_labels, previews, selected = _destination_previews(book, occupancy, labels)
+        dest = options.choice_index(visual_choose(caption, visual_labels, previews, selected), len(labels))
     if dest is None:
         return None
     new = dest >= len(pages)
@@ -157,8 +199,16 @@ def choose_preview(book, ref, dialog, members, *, confirm=True):
     name = dialog.input('New page name', title[:64]).strip() if new else pages[dest].name
     if not name:
         return None
-    i = _select(dialog, 'Subject tile appearance' if generate else 'Tile appearance',
-                ['Use page default'] + [p.title() for p in PRESETS])
+    caption = 'Subject tile appearance' if generate else 'Tile appearance'
+    labels = ['Use page default'] + [p.title() for p in PRESETS]
+    if visual_choose is None:
+        i = _select(dialog, caption, labels)
+    else:
+        background, defaults = ({}, {}) if new else (pages[dest].background, pages[dest].defaults)
+        art = artwork(ref) if artwork else None
+        previews = [options.preset_preview(styles.resolve(background, defaults, {'preset': p} if p else {}, ref),
+                                           art, default=p is None) for p in (None, *PRESETS)]
+        i = options.choice_index(visual_choose(caption, labels, previews, 0), len(labels))
     if i is None:
         return None
     preset = PRESETS[i-1] if i else None
@@ -183,7 +233,7 @@ def choose_preview(book, ref, dialog, members, *, confirm=True):
         'Add to Tessera', detail + '\nAppearance: ' + (preset or 'page default')) else None
 
 
-def run_add(store, dialog, busy, choose_ref, members):
+def run_add(store, dialog, busy, choose_ref, members, *, visual_choose=None, artwork=None):
     """Library transaction. snapshot returns (Book, exact source revision).
 
     save_if_unchanged(book, revision) compares under the store's writer lock
@@ -198,7 +248,7 @@ def run_add(store, dialog, busy, choose_ref, members):
     ref = choose_ref()
     if ref is None:
         return False
-    preview = choose_preview(book, ref, dialog, members)
+    preview = choose_preview(book, ref, dialog, members, visual_choose=visual_choose, artwork=artwork)
     if preview is None:
         return False
     if store.snapshot() != (book, revision) or busy():

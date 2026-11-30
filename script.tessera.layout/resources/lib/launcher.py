@@ -180,7 +180,13 @@ class Services:
 
     @staticmethod
     def choose_add(book, ref):
-        return adding.choose_preview(book, ref, xbmcgui.Dialog(), canvas_content.page_members, confirm=False)
+        return adding.choose_preview(book, ref, xbmcgui.Dialog(), canvas_content.page_members, confirm=False,
+                                     visual_choose=Services.visual_choose, artwork=canvas_content.preview_art)
+
+    @staticmethod
+    def visual_choose(title, labels, previews, selected):
+        return visual_selector.select_options(xbmcgui.Dialog(), title, labels, previews, selected,
+                                              list_item=xbmcgui.ListItem)
 
     @staticmethod
     def pick_resource(current=None):

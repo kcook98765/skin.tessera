@@ -14,7 +14,7 @@ from typing import NamedTuple
 import xbmc
 import xbmcgui
 
-from . import visual_selector
+from . import preview_options, visual_selector
 from .adding import MEMBER_LIMIT, season_label
 from .content import resume_seconds
 from .canvasstore import reference as validate_reference
@@ -620,6 +620,17 @@ def refresh_interval(reference):
     """Seconds before a visible dynamic tile needs another frame of data."""
     kind = reference.get("kind")
     return 15 if kind in ("clock", "now-playing") else (60 if kind in DYNAMIC else 0)
+
+
+def preview_art(reference):
+    """Look up at most one selected, static library tile before its style picker."""
+    kind = reference['kind']
+    if kind not in CATALOG and kind not in PEOPLE and kind not in COLLECTIONS and kind != 'season':
+        return None
+    import xbmcvfs
+
+    view = describe(reference)
+    return preview_options.source_art(view, view.art, xbmcvfs.exists)
 
 
 def _show_info(view, plot=""):

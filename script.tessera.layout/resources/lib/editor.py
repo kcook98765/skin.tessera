@@ -1,16 +1,19 @@
 """Remote controller; dialogs and retained controls are used only from the script pump."""
 
 from dataclasses import replace
+from functools import lru_cache
+from inspect import getattr_static
 import json
+from pathlib import Path
 from time import monotonic
 
-from . import adding, living, styles
+from . import adding, living, preview_options as options, styles
 from .canvas import MAX_PAGES, THEMES, Canvas
 from .canvasstore import ART_MODES, DYNAMIC, LIVING, NAMED, SOURCE_KINDS, reference, text, pack_path
 from .grid import FOOTPRINTS
 from .layout import BY_KEY
 from .presets import PRESETS
-from .renderer import (CANVAS_MENU, EDIT, FIRST, KEYS, PROXY, REDUCE, RESIZE, TILE_MENU,
+from .renderer import (CANVAS_MENU, EDIT, FIRST, GAPS, KEYS, PROXY, REDUCE, RESIZE, TILE_MENU,
                        TOOLS, UNDO, FOCUS_DELAY, TileScene)
 from .templates import TEMPLATES
 from .visual_selector import Row
@@ -26,6 +29,16 @@ KINDS = (('Kodi favourite', 'favourite'), ('Favourites collection', 'favourites'
          ('Now playing', 'now-playing'), ('Random movie', 'random-movie'), ('Random TV show', 'random-show'),
          ('Recent movies', 'recently-added-movies'), ('Recent episodes', 'recently-added-episodes'),
          ('Weather', 'weather'), ('Next episode', 'next-episode'), ('Spacer', 'spacer'))
+
+
+def _image_exists(path):
+    try:
+        if '://' in path:
+            from xbmcvfs import exists
+            return exists(path)
+        return Path(path).is_file()
+    except (ImportError, OSError, RuntimeError, ValueError):
+        return False
 
 
 def actions(kind):
@@ -309,27 +322,85 @@ class Launcher:
             return
         self.key, self.bar, self.proposal = key or self.grid.page.focus, None, title
 
-    def choose(self, caption, options, selected=0):
-        if not options:
+    def choose(self, caption, labels, selected=0):
+        if not labels:
             self.notice = 'No choices available in this profile.'
             return None
-        i = self.services.choose(caption, list(options), selected)
-        return i if 0 <= i < len(options) else None
+        return options.choice_index(self.services.choose(caption, list(labels), selected), len(labels))
+
+    def choose_visual(self, caption, labels, previews, selected=0):
+        services = getattr(self, 'services', None)
+        # The optional capability must be explicitly supplied by the service.
+        choose = (getattr(services, 'visual_choose')
+                  if getattr_static(services, 'visual_choose', None) is not None else None)
+        if not callable(choose) or not labels:
+            return self.choose(caption, labels, max(0, selected))
+        return options.choice_index(choose(caption, list(labels), list(previews), selected), len(labels))
 
     def choose_key(self, caption, keys):
-        idx = self.choose(caption, [self.label(k) for k in keys], keys.index(self.key) if self.key in keys else 0)
+        idx = self.choose_visual(caption, [self.label(k) for k in keys],
+                                 (self.tile_option(k) for k in keys), keys.index(self.key) if self.key in keys else -1)
         return keys[idx] if idx is not None else None
 
-    def appearance(self, old, background=False, caption='Tile appearance'):
-        options = (['Background source', 'Theme', 'Resource image', 'Backdrop shade', 'Tile spacing',
-                    'Rotation interval', 'Tessera wordmark', 'Clear overrides'] if background else
-                   ['Style preset', 'Accent', 'Theme', 'Artwork mode', 'Resource image', 'Show metadata',
-                    'Finishing touches', 'Clear overrides'])
-        i = self.choose('Page background' if background else caption, options)
+    def tile_art(self, key):
+        tile = self.grid.page.grid.tile(key)
+        view = self.views.get(key)
+        rows = self.widgets.get(key)
+        cover = getattr(view, 'art', '') if view else rows[0].artwork if rows and tile and tile.width > 1 else ''
+        return options.source_art(view, cover, lru_cache(maxsize=None)(_image_exists))
+
+    def tile_option(self, key):
+        page = self.grid.page
+        tile = page.grid.tile(key)
+        style = options.tile_style(page, key)
+        preview = options.footprint_preview(tile.width if tile else 1, tile.height if tile else 1,
+                                            options.THEME_COLORS[style['theme']])
+        art = options.artwork_preview(style, self.tile_art(key))
+        preview['detail'] += ' · ' + style['preset'].title()
+        image = art.get('image')
+        if not image and style['art'] != 'none' and key in BY_KEY:
+            image = options.trusted_image(str(self.media / f'tessera-{key}.png'), _image_exists)
+        if image:
+            preview['image'] = image
+        return preview
+
+    def appearance_previews(self, key, values, old, background, tile_key):
+        page = self.grid.page
+        spec = page.specs.get(tile_key, {})
+        art = self.tile_art(tile_key) if tile_key and key in ('preset', 'art') else None
+        for value in values:
+            candidate = options.appearance_choice(old, key, value)
+            if background:
+                if key == 'density':
+                    density = styles.normalize_density(candidate.get(key))
+                    x, y = GAPS[density]
+                    detail = f'{density.title()} · {x} horizontal / {y} vertical gap · same tile positions'
+                else:
+                    theme = styles.background_style(candidate)['theme']
+                    detail = f'{theme.title()} page backdrop'
+                yield options.page_preview(replace(page, background=candidate), detail)
+                continue
+            defaults, overrides = (page.defaults, candidate) if tile_key else (candidate, {})
+            style = styles.resolve(page.background, defaults, overrides, spec.get('content', {}))
+            if key == 'preset':
+                yield options.preset_preview(style, art, default=value is None)
+            elif key == 'art':
+                yield options.artwork_preview(style, art)
+            elif key == 'accent':
+                yield {'color': options.ACCENT_COLORS[style[key]], 'detail': f'{style[key].title()} accent'}
+            else:
+                yield {'color': options.THEME_COLORS[style[key]], 'detail': f'{style[key].title()} tile base'}
+
+    def appearance(self, old, background=False, caption='Tile appearance', tile_key=None):
+        settings = (['Background source', 'Theme', 'Resource image', 'Backdrop shade', 'Tile spacing',
+                     'Rotation interval', 'Tessera wordmark', 'Clear overrides'] if background else
+                    ['Style preset', 'Accent', 'Theme', 'Artwork mode', 'Resource image', 'Show metadata',
+                     'Finishing touches', 'Clear overrides'])
+        i = self.choose('Page background' if background else caption, settings)
         if i is None:
             return None
         style = dict(old)
-        setting = options[i]
+        setting = settings[i]
         if setting == 'Clear overrides':
             return {'scene': old['scene']} if background and 'scene' in old else {}
         if setting == 'Resource image':
@@ -346,11 +417,11 @@ class Launcher:
             style['pack'] = uri
             return style
         if setting == 'Finishing touches':
-            options = ['Artwork framing', 'Backdrop shade', 'Progress and watched']
-            detail = self.choose(setting, options)
+            settings = ['Artwork framing', 'Backdrop shade', 'Progress and watched']
+            detail = self.choose(setting, settings)
             if detail is None:
                 return None
-            setting = options[detail]
+            setting = settings[detail]
         key, values = {
             'Style preset': ('preset', styles.TILE_ENUMS['preset']), 'Theme': ('theme', THEMES),
             'Artwork mode': ('art', ART_MODES), 'Accent': ('accent', styles.TILE_ENUMS['accent']),
@@ -370,16 +441,17 @@ class Launcher:
             labels = ['30 seconds', '1 minute', '5 minutes']
         else:
             labels = [str(v) if key == 'art' else str(v).capitalize() for v in values]
-        item = self.choose(setting, labels + ['Use default'], values.index(old[key]) if key in old else len(values))
+        labels.append('Use default')
+        selected = values.index(old[key]) if key in old else len(values)
+        values = (*values, None)
+        if key in ('preset', 'theme', 'art', 'accent', 'density'):
+            item = self.choose_visual(setting, labels,
+                                      self.appearance_previews(key, values, old, background, tile_key), selected)
+        else:
+            item = self.choose(setting, labels, selected)
         if item is None:
             return None
-        if item == len(values):
-            style.pop(key, None)
-        else:
-            style[key] = values[item]
-            if key == 'theme':
-                style.pop('pack', None)
-        return style
+        return options.appearance_choice(old, key, values[item])
 
     def pick_content(self):
         idx = self.choose('Content type', [name for name, _ in KINDS])
@@ -403,7 +475,9 @@ class Launcher:
             if ref is None:
                 return None
         elif kind == 'color':
-            selected = self.choose('Tile color', THEMES)
+            selected = self.choose_visual('Tile color', THEMES,
+                                          ({'color': options.THEME_COLORS[theme], 'detail': 'Solid color tile'}
+                                           for theme in THEMES), -1)
             if selected is None:
                 return None
             ref, style = {'kind': kind}, {'theme': THEMES[selected]}
@@ -513,7 +587,7 @@ class Launcher:
             spec['action'] = options[action]
             caption = f'Use {options[action]} for {title}?'
         else:
-            style = self.appearance(spec['appearance'])
+            style = self.appearance(spec['appearance'], tile_key=key)
             if style is None:
                 return
             spec['appearance'] = style
@@ -550,10 +624,13 @@ class Launcher:
         template, origin, ref, refs = None, None, None, None
         default_name = f'Page {len(book.pages)+1}'
         if source == 1:
-            idx = self.choose('Layout template', [shape.label for shape in TEMPLATES.values()] + ['Clock, music and pictures'])
+            templates = (*TEMPLATES, 'clock')
+            labels = [shape.label for shape in TEMPLATES.values()] + ['Clock, music and pictures']
+            idx = self.choose_visual('Layout template', labels,
+                                     (options.template_preview(t) for t in templates), -1)
             if idx is None:
                 return
-            template = (*TEMPLATES, 'clock')[idx]
+            template = templates[idx]
             default_name = TEMPLATES[template].label if template in TEMPLATES else 'Clock, music and pictures'
         elif source == 2:
             kinds = [(label, kind) for label, kind in KINDS if kind in adding.MEMBER_KINDS]
@@ -568,7 +645,9 @@ class Launcher:
             if isinstance(default_name, Row):
                 default_name = default_name.caption
         elif source == 3:
-            idx = self.choose('Duplicate which page?', [p.name for p in book.pages], book.pages.index(grid.page))
+            idx = self.choose_visual('Duplicate which page?', [p.name for p in book.pages],
+                                     (options.page_preview(p, f'Page {n} · {len(p.grid.tiles)} tiles')
+                                      for n, p in enumerate(book.pages, 1)), book.pages.index(grid.page))
             if idx is None:
                 return
             origin = book.pages[idx]
@@ -659,8 +738,12 @@ class Launcher:
                 return
             self.stage(grid.update_page(name=name), 'Rename this page?')
         elif item == 2:
-            idx = self.choose('New page position', [f'{n}. {p.name}' for n, p in enumerate(grid.book.pages, 1)],
-                              grid.book.pages.index(page))
+            pages = grid.book.pages
+            current = pages.index(page)
+            idx = self.choose_visual('New page position', [f'{n}. {p.name}' for n, p in enumerate(pages, 1)],
+                                     (options.page_preview(p, 'Current position' if n == current else
+                                                           'Move before this page' if n < current else
+                                                           'Move after this page') for n, p in enumerate(pages)), current)
             if idx is not None:
                 self.stage(grid.reorder(idx), 'Save this page order?')
         elif item == 3:
@@ -673,7 +756,10 @@ class Launcher:
         elif item == 6:
             self.stage(grid.grid_edit('arrange'), 'Compact this page?')
         elif item == 7:
-            idx = self.choose('Choose a page layout', [p[0] for p in PRESETS])
+            current = next((i for i, (_, preset) in enumerate(PRESETS) if preset.tiles == page.grid.tiles), -1)
+            idx = self.choose_visual('Choose a page layout', [name for name, _ in PRESETS],
+                                     (options.page_preview(replace(page, grid=preset), f'{len(preset.tiles)} tiles')
+                                      for _, preset in PRESETS), current)
             if idx is not None:
                 name, preset = PRESETS[idx]
                 self.stage(grid.grid_edit('apply_preset', preset), 'Apply the '+name+' layout?')
@@ -683,7 +769,8 @@ class Launcher:
             scenes = tuple(styles.SCENES)
             names = [styles.SCENES[s][0] for s in scenes] + ['Reset theme']
             current = page.background.get('scene')
-            idx = self.choose('Page theme', names, scenes.index(current) if current in scenes else len(scenes))
+            idx = self.choose_visual('Page theme', names, (self.scene_option(page, s) for s in (*scenes, None)),
+                                     scenes.index(current) if current in scenes else len(scenes))
             if idx is not None:
                 bg = styles.with_scene(page.background, scenes[idx] if idx < len(scenes) else None)
                 self.stage(grid.update_page(background=bg), names[idx]+'?')
@@ -693,6 +780,18 @@ class Launcher:
             self.page_details()
         elif item == 12:
             self.import_layout()
+
+    def scene_option(self, page, scene):
+        preview = options.scene_preview(page, scene)
+        if 'theme' in page.background or scene in (None, 'classic'):
+            theme = styles.background_style(styles.with_scene(page.background, scene))['theme']
+            filename = 'tessera-back' + ('' if theme == 'navy' else '-' + theme) + '.png'
+        else:
+            filename = 'tessera-rule.png' if scene == 'plain' else f'tessera-scene-{scene}.png'
+        image = options.trusted_image(str(self.media / filename), _image_exists)
+        if image:
+            preview['image'] = image
+        return preview
 
     def import_layout(self):
         if self.services.import_mosaic(self.store) is None:
@@ -728,7 +827,10 @@ class Launcher:
             if key:
                 tile = state.tile(key)
                 sizes = [f'{w} × {h}' for w, h in FOOTPRINTS]
-                idx = self.choose('Size for '+self.label(key), sizes, FOOTPRINTS.index((tile.width, tile.height)))
+                color = options.THEME_COLORS[options.tile_style(grid.page, key)['theme']]
+                idx = self.choose_visual('Size for '+self.label(key), sizes,
+                                         (options.footprint_preview(w, h, color) for w, h in FOOTPRINTS),
+                                         FOOTPRINTS.index((tile.width, tile.height)))
                 if idx is not None:
                     result = grid.grid_edit('resize', key, *FOOTPRINTS[idx], relocate=True)
                     caption = f'{self.label(key)}: {sizes[idx]}.'
