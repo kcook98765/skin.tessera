@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
+from hashlib import sha256
 from pathlib import Path
 from time import monotonic
 from uuid import uuid4
@@ -10,7 +11,7 @@ from uuid import uuid4
 import xbmc
 import xbmcgui
 
-from . import kodi_content
+from . import canvas_content, kodi_content, resource_art
 from .editor import Launcher
 
 XML = 'MosaicHome.xml'
@@ -22,6 +23,16 @@ class Services:
     empty = {k: strings[1] for k, strings in kodi_content.WIDGETS.items()}
     items = staticmethod(kodi_content.items)
     browse = staticmethod(kodi_content.browse)
+    choices = staticmethod(canvas_content.choices)
+    describe = staticmethod(canvas_content.describe)
+    open_item = staticmethod(canvas_content.open_item)
+    resources = staticmethod(resource_art.choices)
+
+    @staticmethod
+    def input(title, default):
+        keyboard = xbmc.Keyboard(default, title)
+        keyboard.doModal()
+        return keyboard.getText() if keyboard.isConfirmed() else ''
 
     @staticmethod
     def choose(title, options, selected):
@@ -75,6 +86,9 @@ def run_window(addon_path, store, return_key='', auto=False):
     window.events = deque()
     media = Path(addon_path) / 'resources' / 'skins' / 'Default' / 'media'
     ui = Launcher(window, store, media, Services(), return_key)
+    home = xbmcgui.Window(10000)
+    session_property = 'Mosaic.CanvasSession.' + sha256(str(store.path).encode()).hexdigest()[:24]
+    ui.restore_session(home.getProperty(session_property))
     marker = uuid4().hex
     if auto and not auto_allowed():
         return None
@@ -98,12 +112,15 @@ def run_window(addon_path, store, return_key='', auto=False):
                 break
             if not ui.done:
                 ui.settle_focus(monotonic())
+                if ui.scene is not None:
+                    ui.tick(monotonic())
                 if ui.scene is not None and ui.scene.flights:
                     ui.scene.frame(monotonic())
                     monitor.waitForAbort(0.016)
                 else:
                     monitor.waitForAbort(0.025)
     finally:
+        home.setProperty(session_property, ui.session())
         if xbmcgui.getCurrentWindowId() == active:
             window.close()
         else:

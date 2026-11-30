@@ -1,0 +1,223 @@
+"""Page navigation and reversible whole-book edits. No Kodi or filesystem calls."""
+
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass, field, replace
+from uuid import uuid4
+
+from .grid import SIZE, EditResult, Grid, GridState, Tile, focus
+from .layout import BY_KEY
+
+MAX_PAGES = 8
+THEMES = ('navy', 'plum', 'teal', 'amber', 'slate')
+ACTIONS = ('info', 'play', 'resume', 'browse', 'none')
+
+
+def instance_id():
+    return 'tile-' + uuid4().hex
+
+
+@dataclass(frozen=True)
+class Page:
+    id: str
+    name: str
+    grid: GridState
+    specs: dict = field(default_factory=dict)
+    background: dict = field(default_factory=dict)
+    defaults: dict = field(default_factory=dict)
+    focus: str | None = None
+
+    def navigable(self, editing=False):
+        if editing:
+            return self.grid
+        return replace(self.grid, tiles=tuple(t for t in self.grid.tiles
+                       if self.specs.get(t.key, {}).get('action') != 'none'))
+
+
+@dataclass(frozen=True)
+class Book:
+    pages: tuple[Page, ...]
+    active: str
+    wrap: bool = False
+
+    @classmethod
+    def from_grid(cls, grid):
+        return cls((Page('home', 'Home', grid),), 'home')
+
+    @property
+    def page(self):
+        return next(p for p in self.pages if p.id == self.active)
+
+    def update(self, *pages):
+        changed = {p.id: p for p in pages}
+        return replace(self, pages=tuple(changed.get(p.id, p) for p in self.pages))
+
+    def neighbour(self, direction):
+        index = self.pages.index(self.page) + (1 if direction == 'right' else -1)
+        if self.wrap and len(self.pages) > 1:
+            index %= len(self.pages)
+        return self.pages[index] if 0 <= index < len(self.pages) else None
+
+
+def entry(grid, direction, row):
+    """Prefer a rectangle touching the arrival edge, then closest to the source row."""
+    def score(t):
+        edge = t.x if direction == 'right' else SIZE - t.x - t.width
+        return edge, max(t.y-row, row-(t.y+t.height-1), 0), t.y, t.x
+    tile = min(grid.tiles, key=score, default=None)
+    return tile.key if tile else None
+
+
+class Canvas:
+    def __init__(self, book):
+        self.saved = self.book = book
+        self.pending = False
+        self.held = None
+        self.history = deque(maxlen=32)
+
+    @property
+    def page(self):
+        return self.book.page
+
+    @property
+    def preview(self):
+        return self.page.grid
+
+    @property
+    def committed(self):
+        return self.saved.page.grid
+
+    def stage(self, book):
+        self.book, self.pending = book, True
+        return EditResult(True)
+
+    def remember(self, key):
+        if self.page.focus != key:
+            self.book = self.book.update(replace(self.page, focus=key))
+            if not self.pending:
+                self.saved = self.book
+
+    def navigate(self, key, direction, editing=False):
+        if self.pending:
+            return None
+        grid = self.page.navigable(editing)
+        dest = focus(grid, key, direction)
+        if dest or direction not in ('left', 'right'):
+            return dest
+        page = self.book.neighbour(direction)
+        if page is None:
+            return None
+        source = grid.tile(key)
+        self.remember(key)
+        self.saved = self.book = replace(self.book, active=page.id)
+        grid = page.navigable(editing)
+        return page.focus if grid.tile(page.focus) else entry(grid, direction, source.y if source else 0)
+
+    def grid_edit(self, method, *args, specs=None, **kwargs):
+        """Apply a single existing grid proposal, pruning specs for removed tiles."""
+        g = Grid(self.preview)
+        result = getattr(g, method)(*args, **kwargs)
+        if not result:
+            return result
+        specs = self.page.specs if specs is None else specs
+        return self.update_page(grid=g.preview, specs={t.key: specs[t.key] for t in g.preview.tiles
+                                                       if t.key in specs})
+
+    def update_page(self, **changes):
+        p = replace(self.page, **changes)
+        if p.grid.tile(p.focus) is None:
+            p = replace(p, focus=None)
+        return self.stage(self.book.update(p))
+
+    def set_motion(self, enabled):
+        return self.stage(self.book.update(*(replace(p, grid=replace(p.grid, reduced_motion=enabled))
+                                             for p in self.book.pages)))
+
+    def pickup(self, key):
+        if self.pending or self.preview.tile(key) is None:
+            return EditResult(False, 'Choose a tile first.')
+        self.remember(key)
+        self.held = key
+        return self.stage(self.book)
+
+    def move(self, direction):
+        g = Grid(self.preview)
+        if not g.pickup(self.held):
+            return EditResult(False, 'Choose a tile first.')
+        result = g.move(direction)
+        if result:
+            return self.update_page(grid=g.preview)
+        dest = self.book.neighbour(direction) if direction in ('left', 'right') else None
+        if dest is None:
+            return result
+        tile = self.preview.tile(self.held)
+        if dest.grid.tile(tile.key):
+            return EditResult(False, 'This tile is already on the next page.')
+        # Search only the entry edge. Never move or squeeze a destination tile.
+        x = 0 if direction == 'right' else SIZE-tile.width
+        for y in sorted(range(SIZE+1-tile.height), key=lambda n: (abs(n-tile.y), n)):
+            try:
+                grid = replace(dest.grid, tiles=dest.grid.tiles + (replace(tile, x=x, y=y),))
+            except ValueError:
+                continue
+            specs = dict(self.page.specs)
+            dest_specs = dict(dest.specs)
+            if tile.key in specs:
+                dest_specs[tile.key] = specs.pop(tile.key)
+            origin = replace(self.page, grid=replace(self.preview, tiles=tuple(t for t in self.preview.tiles
+                                                                               if t.key != tile.key)),
+                             specs=specs, focus=None if self.page.focus == tile.key else self.page.focus)
+            arriving = replace(dest, grid=grid, specs=dest_specs, focus=tile.key)
+            return self.stage(replace(self.book.update(origin, arriving), active=dest.id))
+        return EditResult(False, 'No space on the next page’s entry edge.')
+
+    def add_page(self, name, sample=False):
+        if len(self.book.pages) >= MAX_PAGES:
+            return EditResult(False, 'The canvas already has eight pages.')
+        motion = self.preview.reduced_motion
+        if sample:
+            clock = instance_id()
+            page = Page('page-'+uuid4().hex, name, GridState((Tile(clock, 0, 0, 2), Tile('music', 0, 1),
+                                                               Tile('pictures', 1, 1)), motion),
+                        {clock: {'content': {'kind': 'clock'}, 'appearance': {}, 'action': 'none'}},
+                        background={'theme': 'teal'})
+        else:
+            page = Page('page-'+uuid4().hex, name, GridState((), motion))
+        return self.stage(replace(self.book, pages=self.book.pages+(page,), active=page.id))
+
+    def reorder(self, index):
+        pages = list(self.book.pages)
+        if not 0 <= index < len(pages):
+            return EditResult(False, 'Choose a page position.')
+        pages.remove(self.page)
+        pages.insert(index, self.page)
+        return self.stage(replace(self.book, pages=tuple(pages)))
+
+    def remove_page(self):
+        pages = tuple(p for p in self.book.pages if p.id != self.book.active)
+        if not pages:
+            return EditResult(False, 'Keep at least one page.')
+        index = min(self.book.pages.index(self.page), len(pages)-1)
+        return self.stage(replace(self.book, pages=pages, active=pages[index].id))
+
+    def commit(self, save):
+        if not self.pending:
+            return False
+        save(self.book)
+        if self.saved != self.book:
+            self.history.append(self.saved)
+        self.saved = self.book
+        self.cancel()
+        return True
+
+    def cancel(self):
+        self.book, self.pending, self.held = self.saved, False, None
+        return self.page.focus
+
+    def undo(self, save):
+        if self.pending or not self.history:
+            return False
+        save(self.history[-1])
+        self.saved = self.book = self.history.pop()
+        return True

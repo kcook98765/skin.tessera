@@ -15,6 +15,7 @@ from pathlib import Path
 import tempfile
 
 from .grid import DEFAULT_STATE, GridState, Tile, from_order
+from .layout import BY_KEY
 from .storage import MAX_BYTES
 
 VERSION = 2
@@ -46,6 +47,8 @@ def _decode(data: bytes) -> GridState:
     for record in doc["tiles"]:
         if type(record) is not dict or record.keys() != _TILE_FIELDS:
             raise ValueError("unexpected tile fields")
+        if type(record['key']) is not str or record['key'] not in BY_KEY:
+            raise ValueError("unknown legacy tile")
         tiles.append(Tile(**record))
     return GridState(tuple(tiles), doc["reduced_motion"])
 
@@ -107,8 +110,8 @@ class GridStore:
 
     def save(self, state: GridState) -> None:
         """Write a snapshot; failure leaves the primary intact, even if backed up."""
-        if type(state) is not GridState:
-            raise ValueError("expected a GridState")
+        if type(state) is not GridState or any(t.key not in BY_KEY for t in state.tiles):
+            raise ValueError("expected a legacy catalog grid")
         if self.path is None or self.backup_path is None:
             raise OSError("no local profile path")
         doc = {"version": VERSION, "tiles": [

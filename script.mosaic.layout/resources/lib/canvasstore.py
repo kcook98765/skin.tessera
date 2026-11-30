@@ -1,0 +1,174 @@
+"""Bounded v3 canvas documents. Only an explicit save replaces canvas.json."""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+import json
+from pathlib import Path
+import re
+
+from .canvas import ACTIONS, MAX_PAGES, THEMES, Book, Page
+from .grid import GridState, Tile
+from .gridstore import GridStore, _replace, _unique_object
+from .layout import BY_KEY
+from .presets import FACTORY
+
+MAX_BYTES = 512 * 1024
+MEDIA = ('movie', 'tvshow', 'episode')
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def text(value, limit):
+    return type(value) is str and bool(value.strip()) and len(value) <= limit and value.isprintable()
+
+
+def integer(value, low, high):
+    return type(value) is int and low <= value <= high
+
+
+def fields(value, required, optional=()):
+    return type(value) is dict and set(required) <= value.keys() <= set(required) | set(optional)
+
+
+def pack_path(value):
+    if not text(value, 256) or not re.fullmatch(r'resource://resource\.images\.[a-z0-9]+(?:[._-][a-z0-9]+)*/.+', value):
+        return False
+    parts = value.split('/')[3:]
+    return (parts[-1].lower().endswith(('.jpg', '.png')) and all(
+        re.fullmatch(r'[a-zA-Z0-9_ .()~-]{1,96}', p) and p not in ('.', '..') for p in parts))
+
+
+def appearance(a, background=False):
+    require(fields(a, (), ('theme', 'pack') if background else ('theme', 'art', 'pack', 'metadata')),
+            'Unexpected appearance fields.')
+    require(a.get('theme', 'navy') in THEMES and a.get('art', 'auto') in ('auto', 'none', 'cover', 'fanart')
+            and type(a.get('metadata', True)) is bool, 'Invalid tile appearance.')
+    require('pack' not in a or pack_path(a['pack']), 'Invalid image resource.')
+
+
+def reference(ref):
+    require(type(ref) is dict, 'Expected a content reference.')
+    kind = ref.get('kind')
+    if kind in MEDIA:
+        require(fields(ref, ('kind', 'title'), ('unique', 'year', 'show', 'season', 'episode'))
+                and text(ref['title'], 256), 'Invalid media reference.')
+        unique = ref.get('unique', {})
+        require(type(unique) is dict and len(unique) <= 12 and all(
+            re.fullmatch(r'[A-Za-z0-9_.-]{1,24}', k) and type(v) is str and re.fullmatch(r'[A-Za-z0-9_.-]{1,96}', v)
+            for k, v in unique.items()),
+            'Invalid media identifier.')
+        require(integer(ref.get('year', 0), 0, 9999), 'Invalid media year.')
+        for field in ('season', 'episode'):
+            require(field not in ref or (kind == 'episode' or kind == 'tvshow' and field == 'episode')
+                    and integer(ref[field], 0, 100000), 'Invalid episode number.')
+        require('show' not in ref or kind == 'episode' and text(ref['show'], 256), 'Invalid series name.')
+    elif kind in ('actor', 'director', 'heading'):
+        key = 'text' if kind == 'heading' else 'name'
+        require(fields(ref, ('kind', key)) and text(ref[key], 256), 'Invalid title or person.')
+    elif kind == 'clock':
+        require(fields(ref, ('kind',)), 'Unexpected clock fields.')
+    elif kind == 'color':
+        require(fields(ref, ('kind',), ('theme',)) and ref.get('theme', 'navy') in THEMES, 'Invalid color.')
+    else:
+        raise ValueError('Unknown content kind.')
+
+
+def spec(key, value):
+    require(fields(value, ('content', 'action', 'appearance')), 'Unexpected tile spec fields.')
+    ref, action = value['content'], value['action']
+    if key in BY_KEY:
+        require(ref == {'kind': 'shortcut', 'key': key} and action in ('browse', 'none'), 'Invalid shortcut.')
+    else:
+        reference(ref)
+    require(action in ACTIONS, 'Unknown tile action.')
+    appearance(value['appearance'])
+
+
+def decode(data):
+    require(len(data) <= MAX_BYTES, 'Oversize canvas.')
+    doc = json.loads(data.decode('utf-8'), object_pairs_hook=_unique_object)
+    require(fields(doc, ('version', 'pages', 'active', 'reduced_motion', 'wrap')) and
+            integer(doc['version'], 3, 3) and type(doc['wrap']) is bool, 'Unknown canvas format.')
+    require(type(doc['pages']) is list and 1 <= len(doc['pages']) <= MAX_PAGES, 'Invalid page count.')
+    pages = []
+    ids, instances = set(), set()
+    for p in doc['pages']:
+        require(fields(p, ('id', 'name', 'tiles', 'specs', 'background', 'defaults', 'focus')), 'Invalid page fields.')
+        pid = p['id']
+        require(type(pid) is str and re.fullmatch('home|page-[0-9a-f]{32}', pid) and pid not in ids
+                and text(p['name'], 64), 'Invalid page identity.')
+        ids.add(pid)
+        require(type(p['tiles']) is list and len(p['tiles']) <= 16, 'Invalid tile count.')
+        require(all(fields(t, ('key', 'x', 'y', 'width', 'height')) for t in p['tiles']), 'Invalid placement fields.')
+        grid = GridState(tuple(Tile(**t) for t in p['tiles']), doc['reduced_motion'])
+        keys = {t.key for t in grid.tiles}
+        custom = keys - BY_KEY.keys()
+        require(not instances.intersection(custom), 'Duplicate instance identity.')
+        instances.update(custom)
+        require(type(p['specs']) is dict and custom <= p['specs'].keys() <= keys, 'Missing or orphan tile spec.')
+        for key, value in p['specs'].items():
+            spec(key, value)
+        appearance(p['background'], background=True)
+        appearance(p['defaults'])
+        require(p['focus'] is None or grid.tile(p['focus']) is not None, 'Invalid remembered tile.')
+        pages.append(Page(pid, p['name'], grid, p['specs'], p['background'], p['defaults'], p['focus']))
+    require(type(doc['active']) is str and doc['active'] in ids, 'Invalid current page.')
+    return Book(tuple(pages), doc['active'], doc['wrap'])
+
+
+def encode(book):
+    motion = book.page.grid.reduced_motion
+    require(all(p.grid.reduced_motion == motion for p in book.pages), 'Inconsistent motion preference.')
+    doc = {'version': 3, 'active': book.active, 'wrap': book.wrap, 'reduced_motion': motion, 'pages': [
+        {'id': p.id, 'name': p.name, 'focus': p.focus, 'background': p.background, 'defaults': p.defaults,
+         'tiles': [asdict(t) for t in p.grid.tiles], 'specs': p.specs} for p in book.pages]}
+    data = (json.dumps(doc, sort_keys=True, separators=(',', ':'), ensure_ascii=False)+'\n').encode('utf-8')
+    decode(data)  # validate the actual bytes before touching either file
+    return data
+
+
+def read(path):
+    with path.open('rb') as stream:
+        data = stream.read(MAX_BYTES+1)
+    return decode(data), data
+
+
+class CanvasStore:
+    def __init__(self, profile, default=FACTORY):
+        self.legacy = GridStore(profile, default)
+        self.default = default
+        self.path = Path(profile) / 'canvas.json' if Path(profile).is_absolute() else None
+        self.backup_path = self.path.with_suffix('.json.bak') if self.path else None
+
+    def load(self):
+        problem = ''
+        for path in (self.path, self.backup_path):
+            if path is None:
+                break
+            try:
+                return read(path)[0], '' if path == self.path else 'Using the previous saved canvas.'
+            except FileNotFoundError:
+                pass
+            except (ValueError, OSError, RecursionError):
+                problem = 'Saved canvas unreadable; using the previous layout.'
+        grid, notice = self.legacy.load()
+        return Book.from_grid(grid), problem or notice
+
+    def save(self, book):
+        if self.path is None or self.backup_path is None:
+            raise OSError('No local profile path.')
+        data = encode(book)
+        try:
+            _, previous = read(self.path)
+        except (FileNotFoundError, ValueError, RecursionError):
+            previous = None
+        if previous == data:
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        if previous is not None:
+            _replace(self.backup_path, previous)
+        _replace(self.path, data)

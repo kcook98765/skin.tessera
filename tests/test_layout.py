@@ -122,8 +122,8 @@ class WindowContractTests(unittest.TestCase):
         for id_, node in buttons.items():
             for direction in ("onleft", "onright", "onup", "ondown"):
                 self.assertEqual(int(node.findtext(direction)), id_)
-        for i, key in enumerate(BY_KEY):
-            self.assertIn(f'Face{i}.Title', buttons[300+i].findtext('label'), key)
+        for i in range(16):  # retained slots represent placements, independent of catalog size
+            self.assertIn(f'Face{i}.Title', buttons[300+i].findtext('label'))
 
         media = skin / "media"
         literal = {n.text for kind in ("texture", "texturefocus", "texturenofocus")

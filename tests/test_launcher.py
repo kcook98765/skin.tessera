@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 ADDON = Path(__file__).resolve().parents[1] / 'script.mosaic.layout'
 sys.path.insert(0, str(ADDON))
 from resources.lib.presets import FACTORY
+from resources.lib.canvas import Book
 
 
 class LauncherTests(unittest.TestCase):
@@ -82,7 +83,7 @@ class LauncherTests(unittest.TestCase):
     def test_early_foreground_loss_does_not_send_previous_window(self):
         window = Mock()
         store = Mock()
-        store.load.return_value = FACTORY, ''
+        store.load.return_value = Book.from_grid(FACTORY), ''
         with patch.object(self.api, 'MosaicWindow', return_value=window):
             self.assertIsNone(self.api.run_window(str(ADDON), store))
         window.close.assert_not_called()

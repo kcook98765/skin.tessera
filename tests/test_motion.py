@@ -1,6 +1,7 @@
 """Replay real controller events against the shipped XML control pool and a fake clock."""
 
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -12,9 +13,10 @@ MEDIA = ADDON / 'resources/skins/Default/media'
 XML = MEDIA.parent / '1080i/MosaicHome.xml'
 sys.path.insert(0, str(ADDON))
 from resources.lib import editor, renderer as r
+from resources.lib.canvas import Book, Page, instance_id
 from resources.lib.content import Media
 from resources.lib.grid import DEFAULT_STATE, GridState, Tile
-from resources.lib.gridstore import GridStore
+from resources.lib.canvasstore import CanvasStore
 from resources.lib.layout import BY_KEY, DEFAULT_ORDER
 from resources.lib.presets import FACTORY, MINIMAL
 from resources.lib.storage import LayoutStore
@@ -66,7 +68,7 @@ class MotionTests(unittest.TestCase):
         self.addCleanup(clock.stop)
 
     def start(self, state=FACTORY, key=''):
-        self.store = GridStore(self.profile, default=state)
+        self.store = CanvasStore(self.profile, default=state)
         self.ui = editor.Launcher(self.window, self.store, MEDIA, self.services, key)
         self.ui.handle('init')
         return self.ui
@@ -77,6 +79,144 @@ class MotionTests(unittest.TestCase):
                 self.ui.handle(action)
             else:
                 self.ui.handle('direction', action)
+
+    def toolbar(self, button, *answers):
+        # Reach a real XML toolbar control entirely by directional input.
+        for _ in range(5):
+            if self.ui.bar is not None:
+                break
+            self.remote('up')
+        tools = r.TOOLS if self.ui.editing else (r.EDIT, r.REDUCE)
+        distance = tools.index(button) - tools.index(self.ui.bar)
+        self.remote(*(['right' if distance > 0 else 'left'] * abs(distance)))
+        answers = list(answers)
+        self.services.choose.side_effect = lambda title, choices, selected: choices.index(answers.pop(0))
+        self.remote('select')
+        self.assertEqual(answers, [])
+
+    def test_page_edge_memory_proxy_and_page_motion_on_the_shipped_pool(self):
+        ids = ['page-'+str(i)*32 for i in range(1, 4)]
+        k = instance_id()
+        pages = (Page('home', 'Start', GridState((Tile('movies', 3, 3),))),
+                 Page(ids[0], 'Library', GridState((Tile('music', 0, 0), Tile('games', 0, 3)))),
+                 Page(ids[1], 'Interlude', GridState((Tile(k, 1, 1),)),
+                      {k: {'content': {'kind': 'heading', 'text': 'Interlude'}, 'action': 'none', 'appearance': {}}}),
+                 Page(ids[2], 'Blank', GridState(())))
+        CanvasStore(self.profile).save(Book(pages, 'home'))
+        self.services.describe.return_value = SimpleNamespace(title='Interlude', section='', detail='', art='')
+        ui = self.start()
+        self.remote('right')
+        self.assertEqual((ui.key, self.window.props['Mosaic.PageNumber']), ('games', 'Page 2 of 4'))
+        self.assertEqual(self.window.controls[r.FRONT].xy, (r.X+1920, r.Y+3*r.DY))
+        ui.scene.frame(r.TRAVEL/2)
+        self.assertEqual(self.window.controls[r.FRONT].xy[0], r.X+960)
+        self.remote('up', 'right')
+        self.assertEqual((self.window.focus, ui.grid.page.id), (r.PROXY, ids[1]))
+        self.assertEqual(self.window.props['Mosaic.Face0.Title'], 'Interlude')
+        self.remote('right', 'right')
+        self.assertEqual((self.window.focus, ui.grid.page.id), (r.PROXY, ids[2]))
+        self.remote('left', 'left')
+        self.assertEqual(ui.key, 'music')  # remembered; arrival from right need not select row 3
+        self.toolbar(r.REDUCE)
+        saved = self.store.load()[0]
+        self.assertEqual((saved.active, saved.page.focus, saved.pages[0].focus), (ids[0], 'music', 'movies'))
+        self.remote('right', 'left')
+        self.assertFalse(ui.scene.flights)
+        self.assertEqual(self.window.controls[r.FRONT].xy, (r.X, r.Y))
+
+    def test_transfer_cancel_retry_commit_and_session_return(self):
+        second = 'page-'+'b'*32
+        pages = (Page('home', 'Start', GridState((Tile('movies', 1, 2, 2, 2), Tile('music', 3, 2)))),
+                 Page(second, 'Other', GridState(())))
+        CanvasStore(self.profile).save(Book(pages, 'home'))
+        ui = self.start()
+        original = self.store.path.read_bytes()
+        self.remote('up', 'select', 'select', 'right', 'right')
+        self.assertEqual(ui.grid.book.active, second)
+        self.assertEqual(ui.grid.preview.tile('movies'), Tile('movies', 0, 2, 2, 2))
+        self.assertEqual(ui.grid.book.pages[0].grid.tile('music'), Tile('music', 1, 2))
+        self.assertEqual(self.store.path.read_bytes(), original)
+        self.remote('back')
+        self.assertEqual((ui.grid.preview, ui.grid.book.active, ui.key), (pages[0].grid, 'home', 'movies'))
+        self.remote('select', 'right', 'right')
+        with patch.object(self.store, 'save', side_effect=OSError()):
+            self.remote('select')
+        self.assertTrue(ui.grid.pending)
+        self.remote('select')
+        self.assertEqual(self.store.backup_path.read_bytes(), original)
+        self.assertEqual(self.store.load()[0].active, second)
+        self.remote('back', 'left')
+        self.assertEqual((ui.key, ui.grid.page.id), ('music', 'home'))
+        session = ui.session()
+        restarted = self.start()
+        self.assertEqual((restarted.key, restarted.grid.page.id), ('movies', second))
+        restarted.restore_session(session)
+        restarted.draw()
+        self.assertEqual((restarted.key, restarted.grid.page.id), ('music', 'home'))
+
+    def test_named_page_management_preview_and_wrap(self):
+        ui = self.start()
+        self.toolbar(r.EDIT)
+        self.services.input.return_value = 'Screening room'
+        self.toolbar(r.CANVAS_MENU, 'Add page', 'Blank')
+        new = ui.grid.page.id
+        self.assertEqual(self.window.props['Mosaic.PageName'], 'Screening room')
+        self.assertEqual(self.window.focus, r.PROXY)
+        self.assertFalse(self.store.path.exists())
+        self.remote('select')
+        self.services.input.return_value = 'Film club'
+        self.toolbar(r.CANVAS_MENU, 'Rename page')
+        self.remote('select')
+        self.toolbar(r.CANVAS_MENU, 'Reorder page', '1. Home')
+        self.remote('select')
+        self.assertEqual(self.store.load()[0].pages[0].id, new)
+        self.assertEqual(self.window.props['Mosaic.PageNumber'], 'Page 1 of 2')
+        self.toolbar(r.CANVAS_MENU, 'Wrap pages: Off')
+        self.remote('select', 'left')
+        self.assertEqual(ui.grid.page.id, 'home')
+        self.toolbar(r.CANVAS_MENU, 'Remove page')
+        self.assertEqual(self.window.props['Mosaic.PageName'], 'Film club')
+        self.remote('back')
+        self.assertEqual(ui.grid.page.id, 'home')
+        self.toolbar(r.CANVAS_MENU, 'Remove page')
+        self.remote('select')
+        self.assertEqual([p.id for p in self.store.load()[0].pages], [new])
+
+    def test_content_action_and_appearance_confirm_independently(self):
+        ref = {'kind': 'movie', 'title': 'A film', 'year': 2024, 'unique': {'imdb': 'tt123'}}
+        uri = 'resource://resource.images.skinbackgrounds.titanium/settings.jpg'
+        self.services.choices.return_value = [('A film (2024)', ref)]
+        self.services.describe.return_value = SimpleNamespace(title='A film', section='MOVIE', detail='2024',
+                                                             art='image://cover', fanart='image://fanart')
+        self.services.resources.return_value = [('Titanium', uri)]
+        ui = self.start(GridState(()))
+        self.remote('select')
+        self.toolbar(r.TILE_MENU, 'Add content tile', 'Movie', 'A film (2024)')
+        key = ui.key
+        self.assertEqual(self.window.props['Mosaic.Front.Icon'], 'image://cover')
+        self.remote('select')
+        first = self.store.path.read_bytes()
+        self.toolbar(r.TILE_MENU, 'Change appearance', 'A film', 'Artwork mode', 'fanart')
+        self.assertEqual(self.window.props['Mosaic.Front.Photo'], 'image://fanart')
+        self.remote('back')
+        self.assertEqual(self.window.props['Mosaic.Front.Photo'], '')
+        self.assertEqual(self.store.path.read_bytes(), first)
+        self.toolbar(r.TILE_MENU, 'Change appearance', 'A film', 'Resource image', 'Titanium')
+        self.remote('select')
+        self.assertEqual(self.window.props['Mosaic.Front.Photo'], uri)
+        self.toolbar(r.CANVAS_MENU, 'Page background', 'Resource image', 'Titanium')
+        self.assertEqual(self.window.props['Mosaic.Backdrop'], uri)
+        self.remote('back')
+        self.assertEqual(self.window.props['Mosaic.Backdrop'], '')
+        self.toolbar(r.CANVAS_MENU, 'Default tile appearance', 'Show metadata', 'Hide')
+        self.remote('select')
+        self.assertEqual(self.window.props['Mosaic.Front.Preview'], '')
+        self.toolbar(r.TILE_MENU, 'Change action', 'A film', 'resume')
+        self.remote('select', 'back', 'select')
+        self.services.open_item.assert_called_once_with(ref, 'resume')
+        self.assertEqual(self.store.load()[0].page.specs[key],
+                         {'action': 'resume', 'content': ref, 'appearance': {'pack': uri}})
+        self.assertNotIn(b'image://', self.store.path.read_bytes())
 
     def test_two_swaps_rebase_and_cancel_in_flight(self):
         ui = self.start(DEFAULT_STATE)
@@ -111,7 +251,7 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(ui.key, order[0])
         self.assertEqual(self.window.props['Mosaic.Front.Title'], BY_KEY[order[0]].label)
         for i, key in enumerate(order):
-            hit = self.window.controls[r.FIRST+r.KEYS.index(key)]
+            hit = self.window.controls[r.FIRST+ui.scene.slots[key]]
             self.assertEqual((hit.xy, hit.w, hit.h), ((r.X+i%4*r.DX, r.Y+i//4*r.DY), r.W, r.H))
             self.assertEqual(ui.scene.rendered[key], hit.xy)
         self.assertEqual(legacy.path.read_bytes(), before)
@@ -124,8 +264,8 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(ui.grid.held, 'movies')
         self.assertEqual(self.window.focus, r.FIRST)
         self.remote('right', 'select')
-        self.assertEqual(self.store.load()[0].tile('movies'), Tile('movies', 1, 0, 2))
-        self.assertEqual(self.store.load()[0].tile('tvshows'), Tile('tvshows', 0, 0))
+        self.assertEqual(self.store.load()[0].page.grid.tile('movies'), Tile('movies', 1, 0, 2))
+        self.assertEqual(self.store.load()[0].page.grid.tile('tvshows'), Tile('tvshows', 0, 0))
 
     def test_resize_renders_blocker_and_requires_select_or_back(self):
         ui = self.start(DEFAULT_STATE)
@@ -138,32 +278,33 @@ class MotionTests(unittest.TestCase):
             ui.scene.frame(1.0)
             self.assertEqual(self.window.controls[r.FRONT].w, r.W+r.DX)
             self.assertEqual(self.window.controls[r.FACE+1].xy, (r.X, r.Y+3*r.DY))
-            self.assertEqual(self.store.load()[0], DEFAULT_STATE)
+            self.assertEqual(self.store.load()[0].page.grid, DEFAULT_STATE)
             self.remote(confirm)
             if confirm == 'back':
                 self.assertEqual(self.window.controls[r.FRONT].w, r.W)
                 self.assertFalse(self.store.path.exists())
-        self.assertEqual(self.store.load()[0].tile('movies').width, 2)
+        self.assertEqual(self.store.load()[0].page.grid.tile('movies').width, 2)
         self.assertFalse(ui.grid.pending)
 
     def test_empty_add_remove_undo_and_presets_are_reachable(self):
         ui = self.start(GridState(()), 'missing')
-        self.assertEqual(self.window.focus, r.EDIT)
+        self.assertEqual(self.window.focus, r.PROXY)
         self.remote('select')
-        self.assertEqual(self.window.focus, r.ADD)
+        self.assertEqual(self.window.focus, r.TILE_MENU)
         self.services.choose.return_value = 0
         self.remote('select', 'select')  # add preview and save
         self.assertEqual(ui.key, 'movies')
-        self.remote('up', 'right', 'right', 'select')  # Resize → Add → Remove
+        self.services.choose.side_effect = [5, 0]
+        self.remote('up', 'right', 'select')  # Resize → Tile → Remove
         self.assertEqual(ui.grid.preview.tiles, ())
         self.remote('select')
-        self.assertEqual(self.store.load()[0].tiles, ())
-        self.remote('right', 'right', 'select')  # Add → Remove → Undo
+        self.assertEqual(self.store.load()[0].page.grid.tiles, ())
+        self.remote('up', 'right', 'right', 'select')  # Tile → Canvas → Undo
         self.assertEqual(ui.grid.committed.tiles, (Tile('movies', 0, 0),))
-        self.services.choose.return_value = 2
-        self.remote('right', 'right', 'select', 'select')  # Arrange → Presets → Minimal
-        self.assertEqual(self.store.load()[0], MINIMAL)
-        self.remote('up', *(['right']*5), 'select')  # Presets again
+        self.services.choose.side_effect = [7, 2, 7, -1]
+        self.remote('left', 'select', 'select')  # Canvas → Page preset → Minimal
+        self.assertEqual(self.store.load()[0].page.grid, MINIMAL)
+        self.remote('up', 'right', 'right', 'select')  # Presets again
         self.assertEqual(self.services.choose.call_args.args[1], ['Mosaic', 'Traditional', 'Minimal'])
 
     def test_widgets_retain_metadata_and_only_refresh_on_transitions(self):
@@ -187,7 +328,7 @@ class MotionTests(unittest.TestCase):
     def test_reduce_motion_persists_and_placements_snap(self):
         self.start(DEFAULT_STATE)
         self.remote('up', 'right', 'select')
-        self.assertTrue(self.store.load()[0].reduced_motion)
+        self.assertTrue(self.store.load()[0].page.grid.reduced_motion)
         ui = self.start()
         self.remote('up', 'select', 'select', 'right')
         self.assertEqual(ui.scene.flights, {})
@@ -204,4 +345,4 @@ class MotionTests(unittest.TestCase):
         self.assertIn('retry', self.window.props['Mosaic.Hint'])
         candidate = ui.grid.preview
         self.remote('select')
-        self.assertEqual(self.store.load()[0], candidate)
+        self.assertEqual(self.store.load()[0].page.grid, candidate)

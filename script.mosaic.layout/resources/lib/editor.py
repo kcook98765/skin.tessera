@@ -1,71 +1,128 @@
-"""Directional controller. Called only by the script pump, including native choosers."""
+"""Remote controller; dialogs and retained controls are used only from the script pump."""
 
+from dataclasses import replace
+import json
 from time import monotonic
 
-from .grid import FOOTPRINTS, Grid, focus
+from .canvas import MAX_PAGES, THEMES, Canvas, instance_id
+from .canvasstore import reference, text, pack_path
+from .grid import FOOTPRINTS
 from .layout import BY_KEY
 from .presets import PRESETS
-from .renderer import (ADD, ARRANGE, EDIT, FIRST, KEYS, PRESETS_BUTTON, REDUCE, REMOVE,
-                       RESIZE, TOOLS, UNDO, TileScene)
+from .renderer import (CANVAS_MENU, EDIT, FIRST, KEYS, PROXY, REDUCE, RESIZE, TILE_MENU,
+                       TOOLS, UNDO, TileScene)
+
+KINDS = (('Movie', 'movie'), ('TV show', 'tvshow'), ('Episode', 'episode'), ('Actor', 'actor'),
+         ('Director', 'director'), ('Clock', 'clock'), ('Heading', 'heading'), ('Color', 'color'))
+
+
+def actions(kind):
+    if kind in ('movie', 'episode'):
+        return ('info', 'play', 'resume', 'none')
+    if kind == 'tvshow':
+        return ('browse', 'info', 'none')
+    if kind in ('actor', 'director', 'shortcut'):
+        return ('browse', 'none')
+    return ('none', 'info') if kind == 'clock' else ('none',)
 
 
 class Launcher:
     def __init__(self, window, store, media, services, return_key=''):
         self.window, self.store, self.media, self.services = window, store, media, services
-        state, self.notice = store.load()
-        self.grid = Grid(state)
-        self.key = return_key if state.tile(return_key) else next((t.key for t in state.tiles), None)
-        self.bar = None if self.key else EDIT
+        book, self.notice = store.load()
+        self.grid = Canvas(book)
+        initial = book.page.navigable()
+        self.key = return_key if initial.tile(return_key) else book.page.focus
+        self.bar = None
         self.editing = self.done = False
         self.proposal = ''
-        self.before = self.target = self.scene = self.native_focus = None
-        self.widgets = {}
+        self.target = self.scene = self.native_focus = None
+        self.widgets, self.views, self.view_refs = {}, {}, {}
         self.owns_window = lambda: True
-        self.focus_check = 0.0
+        self.focus_check = self.clock_check = 0.0
+        self.slide = 1
+
+    def session(self):
+        # Never expose an uncommitted transfer through the Home return path.
+        book = self.grid.saved
+        return json.dumps([book.active, {p.id: p.focus for p in book.pages}])
+
+    def restore_session(self, raw):
+        if not raw or len(raw) > 4096:
+            return
+        try:
+            active, keys = json.loads(raw)
+        except (TypeError, ValueError, RecursionError):
+            return
+        book = self.grid.book
+        if not isinstance(keys, dict) or active not in [p.id for p in book.pages]:
+            return
+        pages = tuple(replace(p, focus=keys[p.id]) if p.grid.tile(keys.get(p.id)) else p for p in book.pages)
+        self.grid.saved = self.grid.book = replace(book, pages=pages, active=active)
+        self.key = self.grid.page.focus
 
     def refresh(self, force=False):
-        for tile in self.grid.preview.tiles:
-            if tile.key in self.services.empty and (force or tile.key not in self.widgets):
-                self.widgets[tile.key] = self.services.items(tile.key)
+        page = self.grid.page
+        for tile in page.grid.tiles:
+            key = tile.key
+            if key in self.services.empty and (force or key not in self.widgets):
+                self.widgets[key] = self.services.items(key)
+            elif key not in BY_KEY:
+                ref = page.specs[key]['content']
+                if force or self.view_refs.get(key) != ref:
+                    self.views[key] = self.services.describe(ref)
+                    self.view_refs[key] = ref
+        # Bound the cache even over a long add/remove session.
+        for key in tuple(self.views):
+            if key not in page.specs:
+                del self.views[key], self.view_refs[key]
+
+    def tick(self, now):
+        if now >= self.clock_check:
+            self.clock_check = now + 1.0
+            for key, ref in self.view_refs.items():
+                if ref['kind'] == 'clock':
+                    view = self.services.describe(ref)
+                    if view != self.views[key]:
+                        self.views[key] = view
+                        self.draw()
+
+    def label(self, key):
+        return BY_KEY[key].label if key in BY_KEY else self.views[key].title or self.view_refs[key]['kind'].title()
 
     def draw(self):
-        scene = self.scene
+        scene, grid = self.scene, self.grid
         if scene is None:
             return
-        state = self.grid.preview
-        if self.key is None or state.tile(self.key) is None:
-            self.key = next((t.key for t in state.tiles), None)
-        if self.key is None and self.bar is None:
-            self.bar = ADD if self.editing and not self.grid.pending else EDIT
+        page = grid.page
+        self.refresh()
+        nav = page.navigable(self.editing)
+        if not nav.tile(self.key):
+            self.key = page.focus if nav.tile(page.focus) else next((t.key for t in nav.tiles), None)
+        grid.remember(self.key)
         front = self.key if self.bar is None else None
-        scene.sync(state, front, self.widgets, self.services.empty, monotonic())
-        held = self.grid.held
-        if held is not None:
-            mode, hint = 'MOVE  /  ' + BY_KEY[held].label, 'Arrows move one cell.   Select to place.   Back to cancel.'
+        scene.sync(page, front, self.views, self.widgets, self.services.empty, monotonic(), self.slide)
+        if grid.held:
+            mode, hint = 'MOVE  /  ' + self.label(grid.held), 'Arrows move.   Select to place.   Back to cancel.'
         elif self.proposal:
             mode, hint = 'PREVIEW', self.proposal + '   Select to save.   Back to cancel.'
         elif self.editing:
-            mode, hint = 'EDIT HOME', 'Select a tile to move it.   Up from the top row for tools.   Back to finish.'
+            mode, hint = 'EDIT HOME', 'Select a tile to move.   Up for tools.   Back to finish.'
         else:
-            mode, hint = 'LAUNCHER', 'Select to open.   Up from the top row for Edit Home.'
-        if not state.tiles and not self.grid.pending:
-            hint = 'Your home is empty.   Choose Add or Presets.' if self.editing else 'Your home is empty.   Select Edit Home to add tiles.'
-        for name, value in {'Mode': mode, 'Hint': self.notice or hint, 'Editing': '1' if self.editing else '',
-                            'Pending': '1' if self.grid.pending else '',
-                            'EditLabel': ('Save change' if self.proposal and not state.tiles else
-                                          'Exit edit' if self.editing else 'Edit Home'),
-                            'MotionLabel': 'Reduce motion: ' + ('On' if state.reduced_motion else 'Off')}.items():
+            mode, hint = 'LAUNCHER', 'Select to open.   Left or Right at the edge changes page.   Up for Edit Home.'
+        if self.key is None and not grid.pending:
+            hint = 'Left or Right changes page.   Up for tools.   Select to add tiles.'
+        props = {'Mode': mode, 'Hint': self.notice or hint, 'Editing': '1' if self.editing else '',
+                 'Pending': '1' if grid.pending else '', 'EditLabel': 'Exit edit' if self.editing else 'Edit Home',
+                 'MotionLabel': 'Reduce motion: ' + ('On' if page.grid.reduced_motion else 'Off'),
+                 'PageName': page.name, 'PageNumber': f'Page {grid.book.pages.index(grid.page)+1} of {len(grid.book.pages)}',
+                 'Proxy': '1' if self.key is None else ''}
+        for name, value in props.items():
             scene.prop(name, value)
-        if self.bar is not None:
-            dest = self.bar
-        else:
-            assert self.key is not None
-            dest = FIRST + KEYS.index(self.key)
+        dest = self.bar or (PROXY if self.key is None else FIRST + scene.slots[self.key])
         if dest != self.native_focus:
             self.window.setFocusId(dest)
             self.native_focus = dest
-            # setFocusId posts a message. A just-revealed hit target may not
-            # yet have evaluated its XML visibility on that GUI frame.
             self.focus_check = monotonic() + 0.075
 
     def settle_focus(self, now):
@@ -75,104 +132,254 @@ class Launcher:
                 self.window.setFocusId(self.native_focus)
 
     def direction(self, direction):
-        if self.grid.held:
-            result = self.grid.move(direction)
+        grid = self.grid
+        if direction in ('left', 'right'):
+            self.slide = 1 if direction == 'right' else -1
+        if grid.held:
+            result = grid.move(direction)
             if not result:
                 self.notice = 'Blocked: ' + result.reason + '   Back to cancel.'
-        elif self.grid.pending:
-            return  # proposal remains visible until Select or Back
+        elif grid.pending:
+            return
         elif self.bar is not None:
             tools = TOOLS if self.editing else (EDIT, REDUCE)
-            if direction == 'down' and self.key:
+            if direction == 'down':
                 self.bar = None
             elif direction in ('left', 'right'):
-                n = tools.index(self.bar) + (1 if direction == 'right' else -1)
+                n = tools.index(self.bar) + self.slide
                 self.bar = tools[max(0, min(len(tools)-1, n))]
-        elif self.key is not None:
-            dest = focus(self.grid.preview, self.key, direction)
-            if dest:
+        else:
+            old = grid.page.id
+            dest = grid.navigate(self.key, direction, self.editing)
+            if dest or old != grid.page.id:
                 self.key = dest
             elif direction == 'up':
-                self.bar = RESIZE if self.editing else EDIT
+                self.bar = (RESIZE if self.key else TILE_MENU) if self.editing else EDIT
 
     def toggle_edit(self):
         self.editing = not self.editing
-        self.bar = None if self.key else (ADD if self.editing else EDIT)
+        self.bar = None if self.key or not self.editing else TILE_MENU
         if not self.editing:
             self.refresh(force=True)
 
     def commit(self):
         try:
             self.grid.commit(self.store.save)
-        except OSError:
+        except (OSError, ValueError):
             self.notice = 'Could not save.   Select to retry.   Back to cancel.'
             return
-        self.proposal = ''
-        self.before = None
-        self.bar = None if self.grid.preview.tiles else (ADD if self.editing else EDIT)
+        self.proposal, self.bar = '', None
 
     def stage(self, result, title, key=None):
         if not result:
             self.notice = result.reason
             return
-        self.before = self.key
-        self.key, self.bar, self.proposal = key or self.key, None, title
-        self.refresh()
+        self.key, self.bar, self.proposal = key or self.grid.page.focus, None, title
+
+    def choose(self, caption, options, selected=0):
+        if not options:
+            self.notice = 'No choices available in this profile.'
+            return None
+        i = self.services.choose(caption, list(options), selected)
+        return i if 0 <= i < len(options) else None
 
     def choose_key(self, caption, keys):
-        if not keys:
-            self.notice = 'No tiles available for this action.'
+        idx = self.choose(caption, [self.label(k) for k in keys], keys.index(self.key) if self.key in keys else 0)
+        return keys[idx] if idx is not None else None
+
+    def appearance(self, old, background=False):
+        options = ['Theme', 'Resource image', 'Clear overrides']
+        if not background:
+            options += ['Artwork mode', 'Show metadata']
+        i = self.choose('Page background' if background else 'Tile appearance', options)
+        if i is None:
             return None
-        idx = self.services.choose(caption, [BY_KEY[k].label for k in keys],
-                                   keys.index(self.key) if self.key in keys else 0)
-        return keys[idx] if 0 <= idx < len(keys) else None
+        style = dict(old)
+        if i == 2:
+            return {}
+        if i == 0:
+            choices, key = THEMES, 'theme'
+        elif i == 1:
+            resources = [(label, uri) for label, uri in self.services.resources() if pack_path(uri)]
+            item = self.choose('Choose installed image', [label for label, _ in resources])
+            if item is None:
+                return None
+            style['pack'] = resources[item][1]
+            return style
+        elif i == 3:
+            choices, key = ('auto', 'none', 'fanart', 'cover'), 'art'
+        else:
+            item = self.choose('Show section and details', ['Show', 'Hide'], int(not old.get('metadata', True)))
+            if item is None:
+                return None
+            style['metadata'] = item == 0
+            return style
+        item = self.choose(options[i], choices, choices.index(old.get(key, choices[0])))
+        if item is None:
+            return None
+        style[key] = choices[item]
+        if key == 'theme':
+            style.pop('pack', None)
+        return style
+
+    def pick_content(self):
+        idx = self.choose('Content type', [name for name, _ in KINDS])
+        if idx is None:
+            return None
+        label, kind = KINDS[idx]
+        style = {}
+        if kind == 'heading':
+            value = self.services.input('Heading text', '')
+            if not value:
+                return None
+            ref = {'kind': kind, 'text': value}
+        elif kind == 'clock':
+            ref = {'kind': kind}
+        elif kind == 'color':
+            selected = self.choose('Tile color', THEMES)
+            if selected is None:
+                return None
+            ref, style = {'kind': kind}, {'theme': THEMES[selected]}
+        else:
+            rows = self.services.choices(kind)
+            item = self.choose(label, [name for name, _ in rows])
+            if item is None:
+                return None
+            ref = rows[item][1]
+        try:
+            reference(ref)
+        except ValueError:
+            self.notice = 'This item has an unsupported content reference.'
+            return None
+        return ref, style
+
+    def tile_menu(self):
+        grid, page = self.grid, self.grid.page
+        keys = [t.key for t in page.grid.tiles]
+        item = self.choose('Tile', ['Add shortcut or widget', 'Add content tile', 'Change content',
+                                    'Change action', 'Change appearance', 'Remove tile'])
+        if item is None:
+            return
+        if item == 0:
+            key = self.choose_key('Add shortcut or widget', [k for k in KEYS if k not in keys])
+            if key:
+                self.stage(grid.grid_edit('add', key), 'Add '+self.label(key)+'?', key)
+            return
+        if item in (1, 2):
+            key = instance_id() if item == 1 else self.choose_key('Change content', [k for k in keys if k not in BY_KEY])
+            if key is None:
+                return
+            choice = self.pick_content()
+            if choice is None:
+                return
+            ref, style = choice
+            old = page.specs.get(key, {})
+            allowed = actions(ref['kind'])
+            action = old.get('action') if old.get('action') in allowed else allowed[0]
+            spec = {'content': ref, 'action': action, 'appearance': {**old.get('appearance', {}), **style}}
+            specs = {**page.specs, key: spec}
+            result = grid.grid_edit('add', key, specs=specs) if item == 1 else grid.update_page(specs=specs)
+            self.stage(result, 'Use this content?', key)
+            return
+        key = self.choose_key('Choose tile', keys)
+        if key is None:
+            return
+        title = self.label(key)
+        if item == 5:
+            self.stage(grid.grid_edit('remove', key), 'Remove '+title+'?')
+            return
+        spec = dict(page.specs.get(key, {'content': {'kind': 'shortcut', 'key': key}, 'action': 'browse', 'appearance': {}}))
+        if item == 3:
+            options = actions(spec['content']['kind'])
+            action = self.choose('Select action for '+title, options, options.index(spec['action']) if spec['action'] in options else 0)
+            if action is None:
+                return
+            spec['action'] = options[action]
+            caption = f'Use {options[action]} for {title}?'
+        else:
+            style = self.appearance(spec['appearance'])
+            if style is None:
+                return
+            spec['appearance'] = style
+            caption = 'Use this appearance for '+title+'?'
+        self.stage(grid.update_page(specs={**page.specs, key: spec}), caption, key)
+
+    def canvas_menu(self):
+        grid, page = self.grid, self.grid.page
+        item = self.choose('Canvas', ['Add page', 'Rename page', 'Reorder page', 'Remove page', 'Page background',
+                                     'Default tile appearance', 'Arrange tiles', 'Page preset',
+                                     'Wrap pages: '+('On' if grid.book.wrap else 'Off')])
+        if item in (0, 1):
+            if item == 0 and len(grid.book.pages) >= MAX_PAGES:
+                self.notice = 'The canvas already has eight pages.'
+                return
+            name = self.services.input('Page name', page.name if item else f'Page {len(grid.book.pages)+1}').strip()
+            if not name:
+                return
+            if not text(name, 64):
+                self.notice = 'Use a page name of up to 64 printable characters.'
+                return
+            if item == 1:
+                self.stage(grid.update_page(name=name), 'Rename this page?')
+            else:
+                template = self.choose('New page layout', ['Blank', 'Clock, music and pictures'])
+                if template is not None:
+                    self.stage(grid.add_page(name, sample=bool(template)), 'Add this page?')
+        elif item == 2:
+            idx = self.choose('New page position', [f'{n}. {p.name}' for n, p in enumerate(grid.book.pages, 1)],
+                              grid.book.pages.index(page))
+            if idx is not None:
+                self.stage(grid.reorder(idx), 'Save this page order?')
+        elif item == 3:
+            self.stage(grid.remove_page(), f'Remove {page.name} and its tiles?')
+        elif item in (4, 5):
+            key = 'background' if item == 4 else 'defaults'
+            style = self.appearance(getattr(page, key), background=item == 4)
+            if style is not None:
+                self.stage(grid.update_page(**{key: style}), 'Apply this page background?' if item == 4 else 'Apply these tile defaults?')
+        elif item == 6:
+            self.stage(grid.grid_edit('arrange'), 'Compact this page?')
+        elif item == 7:
+            idx = self.choose('Choose a page layout', [p[0] for p in PRESETS])
+            if idx is not None:
+                name, preset = PRESETS[idx]
+                self.stage(grid.grid_edit('apply_preset', preset), 'Apply the '+name+' layout?')
+        elif item == 8:
+            self.stage(grid.stage(replace(grid.book, wrap=not grid.book.wrap)), 'Change page wrapping?')
 
     def tool(self, id_):
         grid = self.grid
-        state = grid.committed
-        keys = [tile.key for tile in state.tiles]
         if id_ == EDIT:
             self.toggle_edit()
         elif id_ == REDUCE:
-            self.stage(grid.set_reduced_motion(not state.reduced_motion), 'Change motion preference?')
+            self.stage(grid.set_motion(not grid.preview.reduced_motion), 'Change motion preference?')
             self.commit()
+        elif id_ == TILE_MENU:
+            self.tile_menu()
+        elif id_ == CANVAS_MENU:
+            self.canvas_menu()
         elif id_ == UNDO:
             try:
-                self.notice = 'Last change undone.' if grid.undo(self.store.save) else 'Nothing to undo in this session.'
-                self.refresh()
-            except OSError:
+                if grid.undo(self.store.save):
+                    self.key, self.notice = grid.page.focus, 'Last change undone.'
+                else:
+                    self.notice = 'Nothing to undo in this session.'
+            except (ValueError, OSError):
                 self.notice = 'Could not save undo.   Select to retry.'
-        elif id_ == ARRANGE:
-            self.stage(grid.arrange(), 'Compact this arrangement?')
-        elif id_ == PRESETS_BUTTON:
-            idx = self.services.choose('Choose a home layout', [p[0] for p in PRESETS], 0)
-            if 0 <= idx < len(PRESETS):
-                name, preset = PRESETS[idx]
-                self.stage(grid.apply_preset(preset), 'Apply the ' + name + ' layout?')
-        elif id_ == ADD:
-            key = self.choose_key('Add tile', [k for k in KEYS if k not in keys])
-            if key:
-                self.stage(grid.add(key), 'Add ' + BY_KEY[key].label + '?', key)
-        elif id_ == REMOVE:
-            key = self.choose_key('Remove tile', keys)
-            if key:
-                self.stage(grid.remove(key), 'Remove ' + BY_KEY[key].label + '?')
         elif id_ == RESIZE:
-            key = self.choose_key('Resize tile', keys)
+            state = grid.preview
+            key = self.choose_key('Resize tile', [t.key for t in state.tiles])
             if key:
                 tile = state.tile(key)
-                if tile is None:
-                    return
                 sizes = [f'{w} × {h}' for w, h in FOOTPRINTS]
-                idx = self.services.choose('Size for ' + BY_KEY[key].label, sizes,
-                                           FOOTPRINTS.index((tile.width, tile.height)))
-                if 0 <= idx < len(sizes):
-                    result = grid.resize(key, *FOOTPRINTS[idx], relocate=True)
-                    title = f'{BY_KEY[key].label}: {sizes[idx]}.'
+                idx = self.choose('Size for '+self.label(key), sizes, FOOTPRINTS.index((tile.width, tile.height)))
+                if idx is not None:
+                    result = grid.grid_edit('resize', key, *FOOTPRINTS[idx], relocate=True)
+                    caption = f'{self.label(key)}: {sizes[idx]}.'
                     for other in grid.preview.tiles:
                         if other.key != key and other != state.tile(other.key):
-                            title += '   Moves ' + BY_KEY[other.key].label + '.'
-                    self.stage(result, title, key)
+                            caption += '   Moves ' + self.label(other.key) + '.'
+                    self.stage(result, caption, key)
 
     def select(self):
         if self.grid.pending:
@@ -180,9 +387,15 @@ class Launcher:
         elif self.bar is not None:
             self.tool(self.bar)
         elif self.key is None:
-            return
+            if self.editing:
+                self.tile_menu()
+            else:
+                self.toggle_edit()
         elif self.editing:
             self.grid.pickup(self.key)
+        elif self.key not in BY_KEY:
+            spec = self.grid.page.specs[self.key]
+            self.notice = self.services.open_item(spec['content'], spec['action']) or ''
         elif self.key in self.services.empty:
             self.services.browse(self.key, self.widgets[self.key])
             if self.owns_window():
@@ -204,30 +417,30 @@ class Launcher:
             if event == 'direction':
                 self.direction(value)
             elif event == 'pointer':
-                # A click during preview can confirm only on the selected tile.
                 if self.grid.pending and value != self.native_focus:
                     return
                 if value in (TOOLS if self.editing else (EDIT, REDUCE)):
                     self.bar = value
-                elif FIRST <= value < FIRST+len(KEYS) and self.grid.preview.tile(KEYS[value-FIRST]):
-                    self.bar, self.key = None, KEYS[value-FIRST]
+                elif value == PROXY and self.key is None:
+                    self.bar = None
                 else:
-                    return
+                    key = next((k for k, i in self.scene.slots.items() if FIRST+i == value), None)
+                    if not self.grid.page.navigable(self.editing).tile(key):
+                        return
+                    self.bar, self.key = None, key
                 self.native_focus = None
                 self.select()
             elif event == 'select':
                 self.select()
             elif event == 'back':
                 if self.grid.pending:
-                    self.key = self.grid.cancel() or self.before or self.key
-                    self.proposal, self.before, self.bar = '', None, None
+                    self.slide *= -1
+                    self.key, self.proposal, self.bar = self.grid.cancel(), '', None
                 elif self.editing:
                     self.toggle_edit()
                 else:
                     self.done = True
         if not self.owns_window():
-            # A modal may have started playback or a global key may have
-            # switched windows. Never access deinitialised native controls.
             self.target, self.done = None, True
         elif not self.done:
             self.draw()

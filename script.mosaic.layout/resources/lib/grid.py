@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass, replace
+import re
 from typing import Callable, NamedTuple
 
 from .layout import BY_KEY, DEFAULT_ORDER, validate_order
@@ -11,11 +12,12 @@ from .layout import BY_KEY, DEFAULT_ORDER, validate_order
 SIZE = 4
 FOOTPRINTS = ((1, 1), (2, 1), (1, 2), (2, 2))
 _DIRECTIONS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
+INSTANCE = re.compile(r"tile-[0-9a-f]{32}")
 
 
 @dataclass(frozen=True)
 class Tile:
-    """A catalogue key and a rectangle anchored at its top-left (column, row)."""
+    """A catalog or generated instance key and its top-left anchored rectangle."""
 
     key: str
     x: int
@@ -24,7 +26,7 @@ class Tile:
     height: int = 1
 
     def __post_init__(self):
-        if type(self.key) is not str or self.key not in BY_KEY:
+        if type(self.key) is not str or not (self.key in BY_KEY or INSTANCE.fullmatch(self.key)):
             raise ValueError("Unknown tile key.")
         if any(type(v) is not int for v in (self.x, self.y, self.width, self.height)):
             raise ValueError("Tile coordinates and dimensions must be integers.")

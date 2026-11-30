@@ -1,0 +1,190 @@
+"""Canvas transactions operate on complete pages, including specs and remembered focus."""
+
+from dataclasses import replace
+import json
+import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+
+ADDON = Path(__file__).resolve().parents[1] / 'script.mosaic.layout'
+sys.path.insert(0, str(ADDON))
+from resources.lib.canvas import MAX_PAGES, Book, Canvas, Page, instance_id
+from resources.lib.canvasstore import MAX_BYTES, CanvasStore, decode, encode
+from resources.lib.grid import GridState, Tile
+from resources.lib.gridstore import GridStore
+from resources.lib.layout import DEFAULT_ORDER
+from resources.lib.presets import FACTORY, MINIMAL
+from resources.lib.storage import LayoutStore
+
+SECOND = 'page-' + '1'*32
+MOVIE = {'content': {'kind': 'movie', 'title': 'Metropolis', 'unique': {'imdb': 'tt0017136'}, 'year': 1927},
+         'action': 'resume', 'appearance': {'theme': 'plum', 'art': 'cover', 'metadata': False}}
+
+
+class CanvasTests(unittest.TestCase):
+    def test_single_page_does_not_wrap_to_itself(self):
+        g = Canvas(replace(Book.from_grid(FACTORY), wrap=True))
+        self.assertIsNone(g.navigate('live-tv', 'right'))
+        self.assertEqual(g.page.name, 'Home')
+        self.assertTrue(g.pickup('live-tv'))
+        preview = g.book
+        self.assertFalse(g.move('right'))
+        self.assertIs(g.book, preview)
+
+    def test_transfer_after_incompatible_swap_reserves_a_free_edge_rectangle(self):
+        key = instance_id()
+        # At (1,1), still one cell short of the page boundary. Two neighbours
+        # prevent an on-page move. Destination's first edge cell is occupied.
+        a = Page('home', 'First', GridState((Tile(key, 1, 1, 2, 2), Tile('music', 3, 1), Tile('games', 3, 2))),
+                 {key: MOVIE}, focus=key)
+        b = Page(SECOND, 'Second', GridState((Tile('movies', 0, 1),)), focus='movies')
+        original = Book((a, b), a.id)
+        c = Canvas(original)
+        self.assertTrue(c.pickup(key))
+        self.assertTrue(c.move('right'))
+        self.assertEqual(c.page.grid.tile(key), Tile(key, 0, 2, 2, 2))
+        self.assertEqual(c.page.specs[key], MOVIE)
+        self.assertNotIn(key, c.book.pages[0].specs)
+        self.assertEqual(c.saved, original)
+        preview = c.book
+        with self.assertRaises(OSError):
+            c.commit(Mock(side_effect=OSError()))
+        self.assertIs(c.book, preview)
+        self.assertEqual(c.cancel(), key)
+        self.assertEqual(c.book, original)
+        c.pickup(key)
+        c.move('right')
+        writes = []
+        self.assertTrue(c.commit(writes.append))
+        self.assertEqual(decode(encode(writes[-1])), preview)
+        self.assertTrue(c.undo(writes.append))
+        self.assertEqual(writes[-1], original)
+
+    def test_transfer_rejects_duplicate_or_full_entry_edge_without_side_effects(self):
+        a = Page('home', 'First', GridState((Tile('movies', 0, 0, 2, 2),)))
+        for tiles in [(Tile('movies', 0, 0),), (Tile('music', 3, 0, 1, 2), Tile('addons', 3, 2, 1, 2))]:
+            b = Page(SECOND, 'Other', GridState(tiles))
+            c = Canvas(Book((a, b), a.id, wrap=True))
+            self.assertTrue(c.pickup('movies'))
+            snapshot = c.book
+            self.assertFalse(c.move('left'))
+            self.assertIs(c.book, snapshot)
+            self.assertEqual(c.held, 'movies')
+
+    def test_last_page_and_page_limit_survive_cancel_and_undo(self):
+        c = Canvas(Book.from_grid(MINIMAL))
+        self.assertFalse(c.remove_page())
+        for i in range(1, MAX_PAGES):
+            self.assertTrue(c.add_page(str(i)))
+            c.commit(encode)
+        full = c.book
+        self.assertFalse(c.add_page('Excess'))
+        self.assertEqual(c.book, full)
+        self.assertTrue(c.reorder(0))
+        self.assertEqual(c.book.pages[0].id, full.active)
+        c.commit(encode)
+        self.assertTrue(c.remove_page())
+        c.cancel()
+        self.assertEqual(c.book.active, full.active)
+        c.undo(encode)
+        self.assertEqual(c.book, full)
+
+
+class CanvasStoreTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory(dir=Path(__file__).parent)
+        self.addCleanup(temp.cleanup)
+        self.profile = Path(temp.name)
+        self.store = CanvasStore(self.profile)
+
+    def test_lazy_migration_never_overwrites_v1_v2_or_legacy_backup(self):
+        v1, v2 = LayoutStore(self.profile), GridStore(self.profile)
+        for legacy in (lambda: v1.save(DEFAULT_ORDER[::-1]), lambda: v2.save(replace(MINIMAL, reduced_motion=True))):
+            legacy()
+            before = {p: p.read_bytes() for p in self.profile.iterdir()}
+            grid = v2.load()[0]
+            book, notice = self.store.load()
+            self.assertEqual((book, notice), (Book.from_grid(grid), ''))
+            self.assertFalse(self.store.path.exists())
+            self.store.save(book)
+            self.assertEqual(self.store.load(), (book, ''))
+            self.assertEqual({p: p.read_bytes() for p in before}, before)
+            self.store.path.unlink()
+
+    def test_recovery_keeps_last_valid_whole_book_and_retries_failed_save(self):
+        self.store.save(Book.from_grid(MINIMAL))
+        a = self.store.path.read_bytes()
+        c = Canvas(self.store.load()[0])
+        c.add_page('Theatre', sample=True)
+        c.commit(self.store.save)
+        b = self.store.path.read_bytes()
+        self.assertNotEqual(a, b)
+        self.assertEqual(self.store.backup_path.read_bytes(), a)
+        self.store.path.write_bytes(b'broken')
+        book, notice = self.store.load()
+        self.assertTrue(notice)
+        self.assertEqual(book, Book.from_grid(MINIMAL))
+        self.assertEqual(self.store.path.read_bytes(), b'broken')
+        self.store.save(c.book)
+        self.assertEqual(self.store.backup_path.read_bytes(), a)
+        c.remove_page()
+        replace_file = os.replace
+
+        def fail_primary(src, dest):
+            if dest == self.store.path:
+                raise OSError('simulated failure')
+            replace_file(src, dest)
+
+        with patch('resources.lib.gridstore.os.replace', side_effect=fail_primary), self.assertRaises(OSError):
+            c.commit(self.store.save)
+        self.assertEqual(self.store.path.read_bytes(), b)
+        self.assertTrue(c.pending)
+        self.assertCountEqual(self.profile.iterdir(), [self.store.path, self.store.backup_path])
+        c.commit(self.store.save)
+        self.assertEqual(self.store.load()[0], c.book)
+
+    def test_whole_document_validation_rejects_unsafe_or_inconsistent_pages(self):
+        key = instance_id()
+        page = Page('home', 'Cinema', GridState((Tile(key, 0, 0),)), {key: MOVIE}, focus=key)
+        book = Book((page,), page.id)
+        self.store.save(book)
+        original = self.store.path.read_bytes()
+        doc = json.loads(original)
+        p = doc['pages'][0]
+        def with_page(**changes):
+            return {**doc, 'pages': [{**p, **changes}]}
+        wrong = [dict(doc, pages=[]), dict(doc, pages=[p, p]), dict(doc, pages=[p, dict(p, id=SECOND)]),
+                 dict(doc, active=SECOND), dict(doc, wrap=1), dict(doc, version=3.0),
+                 with_page(focus='movies'), with_page(specs={}), with_page(id='../bad'),
+                 with_page(background={'theme': 'red'}), with_page(defaults={'metadata': 1}),
+                 with_page(tiles=[*p['tiles'], dict(p['tiles'][0], key='movies')])]
+        for ref in ({'kind': 'unknown'}, {'kind': 'movie', 'title': 'Film', 'file': 'file:///tmp/movie'},
+                    {'kind': 'clock', 'art': 'image://secret'}, {'kind': 'movie', 'title': 'Film', 'year': True},
+                    {'kind': 'movie', 'title': 'Film', 'unique': {'id': '../path'}}):
+            wrong.append(with_page(specs={key: dict(MOVIE, content=ref)}))
+        for pack in ('https://host/image.jpg', 'resource://other/file.png', 'resource://resource.images.a/../x.png',
+                     'resource://resource.images.a/%2e%2e/x.png', 'resource://resource.images.a/f.txt'):
+            wrong.append(with_page(background={'pack': pack}))
+        wrong.append(with_page(specs={key: dict(MOVIE, action='RunScript(example)')}))
+        invalid = [json.dumps(obj).encode() for obj in wrong]
+        invalid += [original.replace(b'"version":3', b'"version":3,"version":3'), b'x'*(MAX_BYTES+1)]
+        for data in invalid:
+            with self.subTest(prefix=data[:80]), self.assertRaises(ValueError):
+                decode(data)
+        with self.assertRaises(ValueError):
+            self.store.save(book.update(replace(page, specs={})))
+        self.assertEqual(self.store.path.read_bytes(), original)
+        self.assertFalse(self.store.backup_path.exists())
+
+    def test_legacy_store_rejects_generated_keys_even_if_geometry_is_valid(self):
+        grid = GridState((Tile(instance_id(), 0, 0),))
+        store = GridStore(self.profile, FACTORY)
+        with self.assertRaises(ValueError):
+            store.save(grid)
+        record = vars(grid.tiles[0])
+        store.path.write_text(json.dumps({'version': 2, 'tiles': [record], 'reduced_motion': False}))
+        self.assertEqual(store.load()[0], FACTORY)
+        self.assertTrue(store.load()[1])

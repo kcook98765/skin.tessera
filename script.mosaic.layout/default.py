@@ -8,10 +8,9 @@ import xbmcaddon
 import xbmcgui
 import xbmcvfs
 
-from resources.lib.gridstore import GridStore
+from resources.lib.canvasstore import CanvasStore
 from resources.lib.launcher import auto_allowed, run_window
 from resources.lib.layout import BY_KEY
-from resources.lib.presets import FACTORY
 
 
 def main():
@@ -33,7 +32,7 @@ def main():
             return
         caller = xbmcgui.getCurrentWindowId()
         last_key = home.getProperty('Mosaic.ReturnKey')
-        target = run_window(str(root), GridStore(profile, default=FACTORY), last_key, auto)
+        target = run_window(str(root), CanvasStore(profile), last_key, auto)
         if target in BY_KEY and xbmcgui.getCurrentWindowId() == caller:
             # Keep the guard until Kodi has processed the handoff. This wait is
             # on the script thread after the XML exits, never inside onClick.

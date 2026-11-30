@@ -8,8 +8,25 @@
             <top>0</top>
             <width>1920</width>
             <height>1080</height>
-            <texture>mosaic-back.png</texture>
+            <texture>$INFO[Window.Property(Mosaic.Background)]</texture>
             <aspectratio>stretch</aspectratio>
+        </control>
+        <control type="image">
+            <left>0</left>
+            <top>0</top>
+            <width>1920</width>
+            <height>1080</height>
+            <texture>$INFO[Window.Property(Mosaic.Backdrop)]</texture>
+            <aspectratio>scale</aspectratio>
+        </control>
+        <control type="image">
+            <left>0</left>
+            <top>0</top>
+            <width>1920</width>
+            <height>1080</height>
+            <texture>mosaic-shade.png</texture>
+            <aspectratio>stretch</aspectratio>
+            <visible>!String.IsEmpty(Window.Property(Mosaic.Backdrop))</visible>
         </control>
         <control type="image">
             <left>96</left>
@@ -32,17 +49,47 @@
         <control type="label">
             <left>350</left>
             <top>17</top>
-            <width>750</width>
+            <width>815</width>
             <height>100</height>
             <font>font60</font>
-            <label>Home</label>
+            <label>$INFO[Window.Property(Mosaic.PageName)]</label>
             <textcolor>FFF3F5F2</textcolor>
             <aligny>center</aligny>
+        </control>
+        <control type="label">
+            <left>1180</left>
+            <top>32</top>
+            <width>240</width>
+            <height>70</height>
+            <font>font25_title</font>
+            <label>$INFO[Window.Property(Mosaic.PageNumber)]</label>
+            <textcolor>FF9DECD9</textcolor>
+            <aligny>center</aligny>
+        </control>
+        <control type="button" id="216">
+            <left>1440</left>
+            <top>37</top>
+            <width>384</width>
+            <height>62</height>
+            <texturefocus border="22">mosaic-focus.png</texturefocus>
+            <texturenofocus border="22">mosaic-card.png</texturenofocus>
+            <label>Page navigation</label>
+            <font>font25_title</font>
+            <textcolor>FFF3F5F2</textcolor>
+            <focusedcolor>FFF3F5F2</focusedcolor>
+            <shadowcolor>00000000</shadowcolor>
+            <pulseonselect>false</pulseonselect>
+            <visible>!String.IsEmpty(Window.Property(Mosaic.Proxy))</visible>
+            <align>center</align>
+            <onleft>216</onleft>
+            <onright>216</onright>
+            <onup>216</onup>
+            <ondown>216</ondown>
         </control>
         <control type="button" id="210">
             <left>96</left>
             <top>129</top>
-            <width>212</width>
+            <width>242</width>
             <height>67</height>
             <texturefocus border="22">mosaic-focus.png</texturefocus>
             <texturenofocus border="22">mosaic-card.png</texturenofocus>
@@ -60,9 +107,9 @@
             <ondown>210</ondown>
         </control>
         <control type="button" id="212">
-            <left>322</left>
+            <left>352</left>
             <top>129</top>
-            <width>172</width>
+            <width>210</width>
             <height>67</height>
             <texturefocus border="22">mosaic-focus.png</texturefocus>
             <texturenofocus border="22">mosaic-card.png</texturenofocus>
@@ -81,13 +128,13 @@
             <ondown>212</ondown>
         </control>
         <control type="button" id="213">
-            <left>508</left>
+            <left>576</left>
             <top>129</top>
-            <width>146</width>
+            <width>240</width>
             <height>67</height>
             <texturefocus border="22">mosaic-focus.png</texturefocus>
             <texturenofocus border="22">mosaic-card.png</texturenofocus>
-            <label>Add</label>
+            <label>Tile…</label>
             <font>font25_title</font>
             <textcolor>FFF3F5F2</textcolor>
             <focusedcolor>FFF3F5F2</focusedcolor>
@@ -102,13 +149,13 @@
             <ondown>213</ondown>
         </control>
         <control type="button" id="214">
-            <left>668</left>
+            <left>830</left>
             <top>129</top>
-            <width>174</width>
+            <width>256</width>
             <height>67</height>
             <texturefocus border="22">mosaic-focus.png</texturefocus>
             <texturenofocus border="22">mosaic-card.png</texturenofocus>
-            <label>Remove</label>
+            <label>Canvas…</label>
             <font>font25_title</font>
             <textcolor>FFF3F5F2</textcolor>
             <focusedcolor>FFF3F5F2</focusedcolor>
@@ -123,9 +170,9 @@
             <ondown>214</ondown>
         </control>
         <control type="button" id="215">
-            <left>856</left>
+            <left>1100</left>
             <top>129</top>
-            <width>146</width>
+            <width>188</width>
             <height>67</height>
             <texturefocus border="22">mosaic-focus.png</texturefocus>
             <texturenofocus border="22">mosaic-card.png</texturenofocus>
@@ -143,52 +190,10 @@
             <onup>215</onup>
             <ondown>215</ondown>
         </control>
-        <control type="button" id="216">
-            <left>1016</left>
-            <top>129</top>
-            <width>188</width>
-            <height>67</height>
-            <texturefocus border="22">mosaic-focus.png</texturefocus>
-            <texturenofocus border="22">mosaic-card.png</texturenofocus>
-            <label>Arrange</label>
-            <font>font25_title</font>
-            <textcolor>FFF3F5F2</textcolor>
-            <focusedcolor>FFF3F5F2</focusedcolor>
-            <shadowcolor>00000000</shadowcolor>
-            <pulseonselect>false</pulseonselect>
-            <align>center</align>
-            <aligny>center</aligny>
-            <visible>!String.IsEmpty(Window.Property(Mosaic.Editing))</visible>
-            <onleft>216</onleft>
-            <onright>216</onright>
-            <onup>216</onup>
-            <ondown>216</ondown>
-        </control>
-        <control type="button" id="217">
-            <left>1218</left>
-            <top>129</top>
-            <width>180</width>
-            <height>67</height>
-            <texturefocus border="22">mosaic-focus.png</texturefocus>
-            <texturenofocus border="22">mosaic-card.png</texturenofocus>
-            <label>Presets</label>
-            <font>font25_title</font>
-            <textcolor>FFF3F5F2</textcolor>
-            <focusedcolor>FFF3F5F2</focusedcolor>
-            <shadowcolor>00000000</shadowcolor>
-            <pulseonselect>false</pulseonselect>
-            <align>center</align>
-            <aligny>center</aligny>
-            <visible>!String.IsEmpty(Window.Property(Mosaic.Editing))</visible>
-            <onleft>217</onleft>
-            <onright>217</onright>
-            <onup>217</onup>
-            <ondown>217</ondown>
-        </control>
         <control type="button" id="211">
-            <left>1412</left>
+            <left>1302</left>
             <top>129</top>
-            <width>412</width>
+            <width>420</width>
             <height>67</height>
             <texturefocus border="22">mosaic-focus.png</texturefocus>
             <texturenofocus border="22">mosaic-card.png</texturenofocus>
@@ -216,8 +221,25 @@
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture border="22">mosaic-card.png</texture>
+                <texture border="22">$INFO[Window.Property(Mosaic.Face0.Base)]</texture>
                 <aspectratio>stretch</aspectratio>
+            </control>
+            <control type="image" id="1006">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face0.Photo)]</texture>
+                <aspectratio>scale</aspectratio>
+            </control>
+            <control type="image" id="1007">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>mosaic-shade.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face0.Photo))</visible>
             </control>
             <control type="label" id="1001">
                 <left>28</left>
@@ -269,8 +291,25 @@
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture border="22">mosaic-card.png</texture>
+                <texture border="22">$INFO[Window.Property(Mosaic.Face1.Base)]</texture>
                 <aspectratio>stretch</aspectratio>
+            </control>
+            <control type="image" id="1016">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face1.Photo)]</texture>
+                <aspectratio>scale</aspectratio>
+            </control>
+            <control type="image" id="1017">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>mosaic-shade.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face1.Photo))</visible>
             </control>
             <control type="label" id="1011">
                 <left>28</left>
@@ -322,8 +361,25 @@
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture border="22">mosaic-card.png</texture>
+                <texture border="22">$INFO[Window.Property(Mosaic.Face2.Base)]</texture>
                 <aspectratio>stretch</aspectratio>
+            </control>
+            <control type="image" id="1026">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face2.Photo)]</texture>
+                <aspectratio>scale</aspectratio>
+            </control>
+            <control type="image" id="1027">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>mosaic-shade.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face2.Photo))</visible>
             </control>
             <control type="label" id="1021">
                 <left>28</left>
@@ -375,8 +431,25 @@
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture border="22">mosaic-card.png</texture>
+                <texture border="22">$INFO[Window.Property(Mosaic.Face3.Base)]</texture>
                 <aspectratio>stretch</aspectratio>
+            </control>
+            <control type="image" id="1036">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face3.Photo)]</texture>
+                <aspectratio>scale</aspectratio>
+            </control>
+            <control type="image" id="1037">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>mosaic-shade.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face3.Photo))</visible>
             </control>
             <control type="label" id="1031">
                 <left>28</left>
@@ -428,8 +501,25 @@
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture border="22">mosaic-card.png</texture>
+                <texture border="22">$INFO[Window.Property(Mosaic.Face4.Base)]</texture>
                 <aspectratio>stretch</aspectratio>
+            </control>
+            <control type="image" id="1046">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face4.Photo)]</texture>
+                <aspectratio>scale</aspectratio>
+            </control>
+            <control type="image" id="1047">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>mosaic-shade.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face4.Photo))</visible>
             </control>
             <control type="label" id="1041">
                 <left>28</left>
@@ -481,8 +571,25 @@
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture border="22">mosaic-card.png</texture>
+                <texture border="22">$INFO[Window.Property(Mosaic.Face5.Base)]</texture>
                 <aspectratio>stretch</aspectratio>
+            </control>
+            <control type="image" id="1056">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face5.Photo)]</texture>
+                <aspectratio>scale</aspectratio>
+            </control>
+            <control type="image" id="1057">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>mosaic-shade.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face5.Photo))</visible>
             </control>
             <control type="label" id="1051">
                 <left>28</left>
@@ -534,8 +641,25 @@
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture border="22">mosaic-card.png</texture>
+                <texture border="22">$INFO[Window.Property(Mosaic.Face6.Base)]</texture>
                 <aspectratio>stretch</aspectratio>
+            </control>
+            <control type="image" id="1066">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face6.Photo)]</texture>
+                <aspectratio>scale</aspectratio>
+            </control>
+            <control type="image" id="1067">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>mosaic-shade.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face6.Photo))</visible>
             </control>
             <control type="label" id="1061">
                 <left>28</left>
@@ -587,8 +711,25 @@
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture border="22">mosaic-card.png</texture>
+                <texture border="22">$INFO[Window.Property(Mosaic.Face7.Base)]</texture>
                 <aspectratio>stretch</aspectratio>
+            </control>
+            <control type="image" id="1076">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face7.Photo)]</texture>
+                <aspectratio>scale</aspectratio>
+            </control>
+            <control type="image" id="1077">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>mosaic-shade.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face7.Photo))</visible>
             </control>
             <control type="label" id="1071">
                 <left>28</left>
@@ -640,8 +781,25 @@
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture border="22">mosaic-card.png</texture>
+                <texture border="22">$INFO[Window.Property(Mosaic.Face8.Base)]</texture>
                 <aspectratio>stretch</aspectratio>
+            </control>
+            <control type="image" id="1086">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face8.Photo)]</texture>
+                <aspectratio>scale</aspectratio>
+            </control>
+            <control type="image" id="1087">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>mosaic-shade.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face8.Photo))</visible>
             </control>
             <control type="label" id="1081">
                 <left>28</left>
@@ -693,8 +851,25 @@
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture border="22">mosaic-card.png</texture>
+                <texture border="22">$INFO[Window.Property(Mosaic.Face9.Base)]</texture>
                 <aspectratio>stretch</aspectratio>
+            </control>
+            <control type="image" id="1096">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face9.Photo)]</texture>
+                <aspectratio>scale</aspectratio>
+            </control>
+            <control type="image" id="1097">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>mosaic-shade.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face9.Photo))</visible>
             </control>
             <control type="label" id="1091">
                 <left>28</left>
@@ -746,8 +921,25 @@
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture border="22">mosaic-card.png</texture>
+                <texture border="22">$INFO[Window.Property(Mosaic.Face10.Base)]</texture>
                 <aspectratio>stretch</aspectratio>
+            </control>
+            <control type="image" id="1106">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face10.Photo)]</texture>
+                <aspectratio>scale</aspectratio>
+            </control>
+            <control type="image" id="1107">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>mosaic-shade.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face10.Photo))</visible>
             </control>
             <control type="label" id="1101">
                 <left>28</left>
@@ -799,8 +991,25 @@
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture border="22">mosaic-card.png</texture>
+                <texture border="22">$INFO[Window.Property(Mosaic.Face11.Base)]</texture>
                 <aspectratio>stretch</aspectratio>
+            </control>
+            <control type="image" id="1116">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face11.Photo)]</texture>
+                <aspectratio>scale</aspectratio>
+            </control>
+            <control type="image" id="1117">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>mosaic-shade.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face11.Photo))</visible>
             </control>
             <control type="label" id="1111">
                 <left>28</left>
@@ -852,8 +1061,25 @@
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture border="22">mosaic-card.png</texture>
+                <texture border="22">$INFO[Window.Property(Mosaic.Face12.Base)]</texture>
                 <aspectratio>stretch</aspectratio>
+            </control>
+            <control type="image" id="1126">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face12.Photo)]</texture>
+                <aspectratio>scale</aspectratio>
+            </control>
+            <control type="image" id="1127">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>mosaic-shade.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face12.Photo))</visible>
             </control>
             <control type="label" id="1121">
                 <left>28</left>
@@ -905,8 +1131,25 @@
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture border="22">mosaic-card.png</texture>
+                <texture border="22">$INFO[Window.Property(Mosaic.Face13.Base)]</texture>
                 <aspectratio>stretch</aspectratio>
+            </control>
+            <control type="image" id="1136">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face13.Photo)]</texture>
+                <aspectratio>scale</aspectratio>
+            </control>
+            <control type="image" id="1137">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>mosaic-shade.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face13.Photo))</visible>
             </control>
             <control type="label" id="1131">
                 <left>28</left>
@@ -958,8 +1201,25 @@
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture border="22">mosaic-card.png</texture>
+                <texture border="22">$INFO[Window.Property(Mosaic.Face14.Base)]</texture>
                 <aspectratio>stretch</aspectratio>
+            </control>
+            <control type="image" id="1146">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face14.Photo)]</texture>
+                <aspectratio>scale</aspectratio>
+            </control>
+            <control type="image" id="1147">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>mosaic-shade.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face14.Photo))</visible>
             </control>
             <control type="label" id="1141">
                 <left>28</left>
@@ -1011,8 +1271,25 @@
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture border="22">mosaic-card.png</texture>
+                <texture border="22">$INFO[Window.Property(Mosaic.Face15.Base)]</texture>
                 <aspectratio>stretch</aspectratio>
+            </control>
+            <control type="image" id="1156">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face15.Photo)]</texture>
+                <aspectratio>scale</aspectratio>
+            </control>
+            <control type="image" id="1157">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>mosaic-shade.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face15.Photo))</visible>
             </control>
             <control type="label" id="1151">
                 <left>28</left>
@@ -1053,59 +1330,6 @@
                 <aligny>center</aligny>
             </control>
         </control>
-        <control type="group" id="516">
-            <left>96</left>
-            <top>222</top>
-            <width>417</width>
-            <height>158</height>
-            <visible>!String.IsEmpty(Window.Property(Mosaic.Face16.Present)) + !String.IsEqual(Window.Property(Mosaic.Front),16)</visible>
-            <control type="image" id="1160">
-                <left>0</left>
-                <top>0</top>
-                <width>417</width>
-                <height>158</height>
-                <texture border="22">mosaic-card.png</texture>
-                <aspectratio>stretch</aspectratio>
-            </control>
-            <control type="label" id="1161">
-                <left>28</left>
-                <top>12</top>
-                <width>292</width>
-                <height>32</height>
-                <font>font20_title</font>
-                <label>$INFO[Window.Property(Mosaic.Face16.Section)]</label>
-                <textcolor>FFBDCFD5</textcolor>
-                <aligny>center</aligny>
-            </control>
-            <control type="image" id="1162">
-                <left>342</left>
-                <top>17</top>
-                <width>48</width>
-                <height>48</height>
-                <texture>$INFO[Window.Property(Mosaic.Face16.Icon)]</texture>
-                <aspectratio>keep</aspectratio>
-            </control>
-            <control type="label" id="1163">
-                <left>28</left>
-                <top>80</top>
-                <width>361</width>
-                <height>52</height>
-                <font>font36_title</font>
-                <label>$INFO[Window.Property(Mosaic.Face16.Title)]</label>
-                <textcolor>FFF3F5F2</textcolor>
-                <aligny>center</aligny>
-            </control>
-            <control type="label" id="1165">
-                <left>28</left>
-                <top>103</top>
-                <width>361</width>
-                <height>40</height>
-                <font>font12</font>
-                <label>$INFO[Window.Property(Mosaic.Face16.Preview)]</label>
-                <textcolor>FFBDCFD5</textcolor>
-                <aligny>center</aligny>
-            </control>
-        </control>
         <control type="group" id="520">
             <left>96</left>
             <top>222</top>
@@ -1117,8 +1341,25 @@
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture border="22">mosaic-focus.png</texture>
+                <texture border="22">$INFO[Window.Property(Mosaic.Front.Base)]</texture>
                 <aspectratio>stretch</aspectratio>
+            </control>
+            <control type="image" id="1206">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Front.Photo)]</texture>
+                <aspectratio>scale</aspectratio>
+            </control>
+            <control type="image" id="1207">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>mosaic-shade.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Front.Photo))</visible>
             </control>
             <control type="label" id="1201">
                 <left>28</left>
@@ -1157,6 +1398,14 @@
                 <label>$INFO[Window.Property(Mosaic.Front.Preview)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
+            </control>
+            <control type="image" id="1208">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture border="22">mosaic-outline.png</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
             <control type="image" id="1204">
                 <left>0</left>
@@ -1471,25 +1720,6 @@
             <onright>315</onright>
             <onup>315</onup>
             <ondown>315</ondown>
-        </control>
-        <control type="button" id="316">
-            <left>96</left>
-            <top>222</top>
-            <width>417</width>
-            <height>158</height>
-            <texturefocus colordiffuse="00FFFFFF">mosaic-focus.png</texturefocus>
-            <texturenofocus colordiffuse="00FFFFFF">mosaic-card.png</texturenofocus>
-            <label>$INFO[Window.Property(Mosaic.Face16.Title)]</label>
-            <font>font36_title</font>
-            <textcolor>00FFFFFF</textcolor>
-            <focusedcolor>00FFFFFF</focusedcolor>
-            <shadowcolor>00000000</shadowcolor>
-            <pulseonselect>false</pulseonselect>
-            <visible>!String.IsEmpty(Window.Property(Mosaic.Face16.Present))</visible>
-            <onleft>316</onleft>
-            <onright>316</onright>
-            <onup>316</onup>
-            <ondown>316</ondown>
         </control>
         <control type="image">
             <left>96</left>
