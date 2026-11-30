@@ -200,6 +200,7 @@ def label(parent, x, y, w, h, text, font, color, id_=None):
     node = control(parent, "label", x, y, w, h, id_)
     for name, val in [("font", font), ("label", text), ("textcolor", color), ("aligny", "center")]:
         tag(node, name, val)
+    return node
 
 
 def image(parent, x, y, w, h, source, border=None, id_=None, aspect='stretch'):
@@ -273,8 +274,10 @@ def window_tree():
     shade = image(controls, 0, 0, 1920, 1080, info('BackdropShade'))
     tag(shade, 'visible', ' | '.join(f'!String.IsEmpty(Window.Property(Tessera.{key}))'
                                      for key in ('Backdrop', 'FocusArt', 'FocusStill')))
-    image(controls, 96, 51, 40, 40, "tessera-mark.png")
-    label(controls, 153, 44, 190, 54, "TESSERA", "font25_title", MINT)
+    brand = image(controls, 96, 51, 40, 40, "tessera-mark.png")
+    wordmark = label(controls, 153, 44, 190, 54, "TESSERA", "font25_title", MINT)
+    for element in (brand, wordmark):
+        tag(element, 'visible', 'String.IsEmpty(Window.Property(Tessera.HideBrand))')
     label(controls, 350, 17, 815, 100, info('PageName'), 'font60', PALE)
     label(controls, 1180, 32, 240, 70, info('PageNumber'), 'font25_title', MINT)
     proxy = button(controls, PROXY, 1440, 37, 384, 62, 'Page navigation', 'font25_title')

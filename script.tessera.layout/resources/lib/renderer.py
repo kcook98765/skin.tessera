@@ -15,6 +15,8 @@ SLOTS = SIZE * SIZE
 EDIT, REDUCE, RESIZE, TILE_MENU, CANVAS_MENU, UNDO, PROXY = range(210, 217)
 TOOLS = (EDIT, RESIZE, TILE_MENU, CANVAS_MENU, UNDO, REDUCE)
 X, Y, W, H, DX, DY = 96, 222, 417, 158, 437, 174
+GRID_W, GRID_H = W + (SIZE-1)*DX, H + (SIZE-1)*DY
+GAPS = {'spacious': (36, 24), 'standard': (DX-W, DY-H), 'compact': (8, 8)}
 TRAVEL = 0.180
 PAGE_TRAVEL = 0.250
 FOCUS_DELAY = 0.160
@@ -36,7 +38,7 @@ def composition(preset, w, h, icon, library_art, section, details, progress, wra
         right = w-155
     ceiling, floor = 12, h-15
     if preset == 'poster' and icon:
-        if h > H and w == W:  # a tall poster with a separate caption shelf
+        if 2*h > w:  # a tall poster with a separate caption shelf at any density
             shelf = h-138
             picture = (6, 6, w-12, shelf-12)
             ceiling, right = shelf, w-28
@@ -84,6 +86,9 @@ def composition(preset, w, h, icon, library_art, section, details, progress, wra
         title_h = 94
     section_h = 28 if wrapped else 32
     block = title_h + (detail_h if details else 0) + (section_h+2 if section else 0)
+    if progress:
+        # On short faces spend the top padding before overlapping the meter.
+        ceiling = min(ceiling, h-20-block)
     if preset == 'card' and not progress and not wrapped:
         ty = floor-title_h-(detail_h if details else 11)
         sy = ceiling
@@ -154,8 +159,11 @@ def header_controls(name, media):
             xbmcgui.ControlLabel(x+18, y+38, w-36, 34, '', 'font12', 'FFBDCFD5')]
 
 
-def rect(tile):
-    return X + DX*tile.x, Y + DY*tile.y, W + DX*(tile.width-1), H + DY*(tile.height-1)
+def rect(tile, density='standard'):
+    """Map logical cells to a face (and hit target) within the fixed canvas."""
+    gx, gy = GAPS[styles.normalize_density(density)]
+    dx, dy = (GRID_W+gx)//SIZE, (GRID_H+gy)//SIZE
+    return X + dx*tile.x, Y + dy*tile.y, dx*tile.width-gx, dy*tile.height-gy
 
 
 class Flight:
@@ -188,9 +196,11 @@ class TileScene:
         self.front = None
         self.slots = {}
         self.page_id = None
+        self.density = 'standard'
         self.focus_art = ''
         self.art_due = float('inf')
         self.art_layer = 'FocusArt'
+        self.focused_background = None
         self.info_enabled = False
         self.info_text: tuple[str, str] | None = None
 
@@ -241,7 +251,13 @@ class TileScene:
         visible = any(lines)
         controls = self.header_group('info', visible)
         if controls:
-            for label, value in zip(controls[1:], lines):
+            display = lines
+            if lines[0] and not lines[1]:
+                # Reuse the empty detail row for overflow at the existing font sizes.
+                width = (INFO_BOX[2]-36)*36//25
+                first, _, rest = title_lines(lines[0], width).partition('[CR]')
+                display = (first, rest)
+            for label, value in zip(controls[1:], display):
                 label.setLabel(value)
             for control in controls:
                 control.setVisible(visible)
@@ -281,8 +297,8 @@ class TileScene:
         self.available.cache_clear()
         self.faces.clear()  # stationary faces and the shared front must resolve again
 
-    def face(self, id_, prefix, tile, page, view, rows, empty, editing, posters=()):
-        _, _, w, h = rect(tile)
+    def face(self, id_, prefix, tile, size, page, view, rows, empty, editing, posters=()):
+        w, h = size
         wide_widget = tile.width > 1 and empty is not None
         first = rows[0] if rows and wide_widget else None
         spec = page.specs.get(tile.key, {})
@@ -304,7 +320,10 @@ class TileScene:
             details = view.detail
         metadata = style.get('metadata', True)
         details = (details or '') if metadata and (view or wide_widget) else ''
-        glyph = str(self.media / ('tessera-' + tile.key + '.png')) if catalog else ''
+        source_glyph = {'favourite': 'favourites', 'favourites': 'favourites',
+                        'video-addon': 'addons', 'smart-playlist': 'movies'}
+        glyph_key = tile.key if catalog else source_glyph.get(content.get('kind'))
+        glyph = str(self.media / f'tessera-{glyph_key}.png') if glyph_key else ''
         photo, icon, library_art = styles.artwork(style['art'], view, cover, glyph, self.pack(style))
         base_texture = self.texture('card', style['theme'])
         percent, badge = styles.indicators(view, style)
@@ -327,7 +346,7 @@ class TileScene:
             percent = None
         hide_title = bool(preset == 'poster-only' and photo and id_ != FRONT and not metadata)
         companions = ()
-        if (posters and w > W and not photo and not spacer
+        if (posters and tile.width > 1 and not photo and not spacer
                 and preset in ('card', 'progress', 'informational', 'portrait', 'poster')
                 and style['art'] in ('cover', 'auto', 'native')):
             companions = styles.poster_strip(posters, icon)
@@ -358,7 +377,7 @@ class TileScene:
         # For a wrapped 1×1 title, move the detail into the eyebrow for this face.
         args = (preset, w, h, bool(icon), library_art)
         boxes = composition(*args, bool(section), bool(details), percent is not None, strip=len(companions))
-        wrapped = (w == W and h == H and not hide_title and title_width(title) > boxes[2][2])
+        wrapped = (tile.width == tile.height == 1 and not hide_title and title_width(title) > boxes[2][2])
         if wrapped:
             section = '  ·  '.join(filter(None, (section, details)))
             details = ''
@@ -421,7 +440,7 @@ class TileScene:
             return ''
         return str(self.media / ('tessera-shade-soft.png' if strength == 'soft' else 'tessera-shade.png'))
 
-    def backdrop(self, background, view, now, changed, reduced):
+    def backdrop(self, background, view, now, changed, reduced, background_art=''):
         style = styles.background_style(background)
         scene = style.get('scene')
         if 'theme' in background or scene in (None, 'classic'):
@@ -433,41 +452,57 @@ class TileScene:
         self.prop('Background', texture)
         # Keep the installed resource *under* the focus layer: even a stale or
         # undecodable local metadata image can never black out the fallback.
-        self.prop('Backdrop', self.pack(style))
+        installed_pack = self.pack(style)
+        self.prop('Backdrop', installed_pack)
         self.prop('BackdropShade', self.shade(style['shade']))
         focused = style['mode'] == 'focused'
         layer = 'FocusStill' if reduced else 'FocusArt'
-        if changed or not focused or layer != self.art_layer:
+        if changed or focused != self.focused_background or layer != self.art_layer:
             self.focus_art, self.art_due = '', float('inf')
-            self.prop(self.art_layer, '')
-            self.art_layer = layer
+            self.prop('FocusArt' if reduced else 'FocusStill', '')
+            if focused:
+                self.prop(layer, '')
+            self.art_layer, self.focused_background = layer, focused
         if focused:
             candidate = styles.local_fanart(view)
             if candidate != self.focus_art:
                 self.focus_art = candidate
                 self.art_due = now + FOCUS_DELAY
+        else:
+            if style['mode'] == 'rotating' and not installed_pack:
+                background_art = ''
+            self.prop(layer, styles.local_image(background_art))
 
     def settle_backdrop(self, now):
         if now >= self.art_due:
             self.prop(self.art_layer, self.focus_art)
             self.art_due = float('inf')
 
-    def sync(self, page, front, views, widgets, empty_messages, now, slide=1, editing=False, *, posters=None):
+    def sync(self, page, front, views, widgets, empty_messages, now, slide=1, editing=False, *,
+             posters=None, background_art=''):
         """Optional posters maps tile keys to lists/tuples of local cover URIs.
 
         Wide cover-based faces use up to two companions beside their primary
         cover. A background image or an art mask takes precedence. Omitting
         the mapping on a subsequent sync restores the original composition.
+
+        On static pages, background_art is one caller-selected local URI (e.g.
+        a rotating pack member or now-playing still). Supply it on each sync;
+        empty/ineligible art reveals the configured pack or theme underneath.
+        The caller owns selection and cadence. Focused pages use focus art.
         """
         state = page.grid
         changed = self.page_id is not None and self.page_id != page.id
         self.page_id = page.id
+        density = styles.normalize_density(page.background.get('density'))
+        density_changed = self.density != density
+        self.density = density
         if changed:
             self.invalidate_packs()
         self.info_enabled = page.background.get('info_region', False) is True and not editing
         if changed or front != self.front or self.info_text is None or not self.info_enabled:
             self.info_panel()
-        self.backdrop(page.background, views.get(front), now, changed, state.reduced_motion)
+        self.backdrop(page.background, views.get(front), now, changed, state.reduced_motion, background_art)
         if changed:
             self.slots.clear()
             self.flights.clear()
@@ -491,12 +526,12 @@ class TileScene:
             key = tile.key
             i = self.slots[key]
             prefix = f'Face{i}'
-            x, y, w, h = rect(tile)
+            x, y, w, h = rect(tile, density)
             end = (x, y)
             self.box(FIRST+i, x, y, w, h)
             candidates = posters.get(key, ()) if posters and tile.width > 1 else ()
             supplied = tuple(candidates[:8]) if isinstance(candidates, (list, tuple)) else ()
-            args = (tile, page, views.get(key), widgets.get(key), empty_messages.get(key), editing, supplied)
+            args = (tile, (w, h), page, views.get(key), widgets.get(key), empty_messages.get(key), editing, supplied)
             self.face(FACE+i, prefix, *args)
             if key == front:
                 front_args = args
@@ -505,7 +540,7 @@ class TileScene:
                 start = (x + slide * 1920, y)
                 self.position(key, start)
                 self.flights[key] = Flight(start, end, now, PAGE_TRAVEL)
-            elif state.reduced_motion or key not in self.rendered:
+            elif density_changed or state.reduced_motion or key not in self.rendered:
                 self.flights.pop(key, None)
                 self.position(key, end)
             elif flight is None or flight.end != end:

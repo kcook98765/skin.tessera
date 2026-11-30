@@ -13,6 +13,7 @@ from .canvas import ACTIONS, MAX_PAGES, THEMES, Book, Page
 from .grid import GridState, Tile
 from .gridstore import GridStore, _replace, _unique_object
 from .layout import BY_KEY
+from . import local_sources, playlist_source
 from .presets import FACTORY
 from .styles import BACKGROUND_ENUMS, TILE_ENUMS
 
@@ -29,7 +30,8 @@ IDENTIFIERS = {'album': ('musicbrainzalbumid',), 'song': ('musicbrainztrackid',)
                'music-artist': ('musicbrainzartistid',), 'recording': ()}
 NAMED = ('actor', 'director', 'writer', 'set', 'genre', 'studio')
 DYNAMIC = ('clock', 'date', 'library-stats', 'now-playing', 'random-movie', 'random-show', 'weather', 'next-episode')
-LIVING = ('random-movie', 'random-show', 'recently-added-movies', 'recently-added-episodes')
+LIVING = ('random-movie', 'random-show', 'recently-added-movies', 'recently-added-episodes', 'smart-playlist-mix')
+SOURCE_KINDS = ('favourite', 'favourites', 'smart-playlist', 'video-addon')
 ART_MODES = ('auto', 'none', 'fanart', 'cover', 'native', 'clearlogo')
 
 
@@ -95,13 +97,23 @@ def reference(ref):
         key = 'text' if kind == 'heading' else 'name'
         require(fields(ref, ('kind', key)) and text(ref[key], 256), 'Invalid title or person.')
     elif kind in LIVING:
+        required = ('kind', 'leaf') if kind == 'smart-playlist-mix' else ('kind',)
         optional = ('interval', 'genre', 'actor') if kind == 'random-movie' else ('interval',)
-        require(fields(ref, ('kind',), optional) and integer(ref.get('interval', 60), 15, 3600),
+        require(fields(ref, required, optional) and integer(ref.get('interval', 60), 15, 3600),
                 'Invalid living tile options.')
         require(not {'genre', 'actor'} <= ref.keys() and
                 all(text(ref[k], 120) for k in ('genre', 'actor') if k in ref), 'Invalid library filter.')
+        if kind == 'smart-playlist-mix':
+            require(playlist_source.valid_reference({'kind': 'smart-playlist', 'leaf': ref['leaf']}),
+                    'Invalid smart playlist reference.')
     elif kind in DYNAMIC or kind == 'spacer':
         require(fields(ref, ('kind',)), 'Unexpected tile content fields.')
+    elif kind == 'favourites':
+        require(fields(ref, ('kind',)), 'Unexpected favourites collection fields.')
+    elif kind == 'smart-playlist':
+        require(playlist_source.valid_reference(ref), 'Invalid smart playlist reference.')
+    elif kind in ('favourite', 'video-addon'):
+        require(local_sources.describe(ref) is not None, 'Invalid Kodi source reference.')
     elif kind == 'color':
         require(fields(ref, ('kind',), ('theme',)) and ref.get('theme', 'navy') in THEMES, 'Invalid color.')
     else:

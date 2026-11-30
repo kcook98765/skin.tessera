@@ -53,6 +53,7 @@
             <height>40</height>
             <texture>tessera-mark.png</texture>
             <aspectratio>stretch</aspectratio>
+            <visible>String.IsEmpty(Window.Property(Tessera.HideBrand))</visible>
         </control>
         <control type="label">
             <left>153</left>
@@ -63,6 +64,7 @@
             <label>TESSERA</label>
             <textcolor>FF9DECD9</textcolor>
             <aligny>center</aligny>
+            <visible>String.IsEmpty(Window.Property(Tessera.HideBrand))</visible>
         </control>
         <control type="label">
             <left>350</left>

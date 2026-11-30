@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<addon id="skin.tessera" version="0.6.0" name="Tessera" provider-name="Tessera contributors">
+<addon id="skin.tessera" version="0.6.1" name="Tessera" provider-name="Tessera contributors">
     <requires>
         <import addon="xbmc.gui" version="5.17.0"/>
-        <import addon="script.tessera.layout" version="0.6.0"/>
+        <import addon="script.tessera.layout" version="0.6.1"/>
     </requires>
     <extension point="xbmc.gui.skin" debugging="false">
         <res width="1920" height="1080" aspect="16:9" default="true" folder="xml"/>

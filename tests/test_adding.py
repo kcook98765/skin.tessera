@@ -75,6 +75,20 @@ class AddingTests(unittest.TestCase):
         self.assertEqual(other.book.page, book.page)
         self.assertFalse(adding.same_content(MOVIE, {**MOVIE, 'unique': {'imdb': 'tt456'}}))
 
+    def test_favourites_page_is_bounded_editable_and_keeps_prior_pages(self):
+        rows = tuple({'kind': 'favourite', 'title': f'Cinema {i}', 'digest': f'{i:064x}'}
+                     for i in range(9))
+        result = adding.preview_source_page(EMPTY, 'Shortcuts', rows)
+        self.assertEqual(result.book.page, EMPTY.page)
+        self.assertEqual(len(result.tile_ids), adding.MEMBER_LIMIT)
+        created = result.book.pages[-1]
+        self.assertEqual([created.specs[key]['content'] for key in result.tile_ids],
+                         list(rows[:adding.MEMBER_LIMIT]))
+        self.assertTrue(all(created.specs[key]['action'] == 'browse' for key in result.tile_ids))
+        self.assertEqual(decode(encode(result.book)), result.book)
+        with self.assertRaisesRegex(adding.AddError, 'No supported'):
+            adding.preview_source_page(EMPTY, 'Empty', ())
+
     def test_generated_pages_bound_consumption_and_roundtrip_as_editable_tiles(self):
         for root in [ACTOR, {'kind': 'set', 'name': 'Collection'}, {'kind': 'tvshow', 'title': 'Series', 'year': 2020}]:
             with self.subTest(root=root):

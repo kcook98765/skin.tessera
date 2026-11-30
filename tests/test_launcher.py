@@ -1,6 +1,7 @@
 """Boundary checks with explicit Kodi doubles; no Kodi instance or stubs are executed."""
 
 from collections import deque
+from dataclasses import replace
 from importlib import import_module
 from pathlib import Path
 import runpy
@@ -98,3 +99,23 @@ class LauncherTests(unittest.TestCase):
         with patch.object(self.api.kodi_content, 'request', return_value={'recordings': [{'recordingid': 1}]}):
             for key in ('weather', 'live-tv', 'recordings', 'movies'):
                 self.assertEqual(self.api.Services.unavailable(key), '')
+
+    def test_background_polling_is_scoped_to_visible_page_and_pauses_during_edits(self):
+        book = Book.from_grid(FACTORY)
+        store = Mock()
+        store.load.return_value = book, ''
+        services = Mock()
+        services.rotate_background.side_effect = ('first.png', 'second.png')
+        services.player_art.return_value = 'playing.png'
+        ui = self.api.Launcher(Mock(), store, Path('.'), services)
+        page = replace(book.page, background={'mode': 'rotating', 'rotation': 30, 'pack': 'sample'})
+        self.assertEqual(ui.update_background(page, 20), 'first.png')
+        self.assertEqual(ui.update_background(page, 49), 'first.png')
+        ui.editing = True
+        self.assertEqual(ui.update_background(page, 51), 'first.png')
+        services.rotate_background.assert_called_once_with('sample', '')
+        ui.editing = False
+        self.assertEqual(ui.update_background(page, 51), 'second.png')
+        self.assertEqual(ui.update_background(replace(page, background={'mode': 'now-playing'}), 52), 'playing.png')
+        self.assertEqual(ui.update_background(book.page, 53), '')
+        self.assertEqual(ui.background_due, float('inf'))

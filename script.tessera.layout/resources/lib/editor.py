@@ -6,7 +6,7 @@ from time import monotonic
 
 from . import adding, living, styles
 from .canvas import MAX_PAGES, THEMES, Canvas
-from .canvasstore import ART_MODES, DYNAMIC, LIVING, NAMED, reference, text, pack_path
+from .canvasstore import ART_MODES, DYNAMIC, LIVING, NAMED, SOURCE_KINDS, reference, text, pack_path
 from .grid import FOOTPRINTS
 from .layout import BY_KEY
 from .presets import PRESETS
@@ -14,7 +14,10 @@ from .renderer import (CANVAS_MENU, EDIT, FIRST, KEYS, PROXY, REDUCE, RESIZE, TI
                        TOOLS, UNDO, FOCUS_DELAY, TileScene)
 from .templates import TEMPLATES
 
-KINDS = (('Movie', 'movie'), ('TV show', 'tvshow'), ('Episode', 'episode'), ('Actor', 'actor'),
+KINDS = (('Kodi favourite', 'favourite'), ('Favourites collection', 'favourites'),
+         ('Smart playlist', 'smart-playlist'), ('Installed video add-on', 'video-addon'),
+         ('Rotating smart playlist', 'smart-playlist-mix'),
+         ('Movie', 'movie'), ('TV show', 'tvshow'), ('Episode', 'episode'), ('Actor', 'actor'),
          ('Director', 'director'), ('Clock', 'clock'), ('Heading', 'heading'), ('Color', 'color'),
          ('Album', 'album'), ('Song', 'song'), ('Music video', 'musicvideo'), ('Recording', 'recording'),
          ('Writer', 'writer'), ('Music artist', 'music-artist'), ('Movie set', 'set'), ('Genre', 'genre'),
@@ -33,7 +36,7 @@ def actions(kind):
         return ('browse', 'play', 'resume', 'info', 'none')
     if kind in ('tvshow', 'season', 'music-artist'):
         return ('browse', 'info', 'none')
-    if kind in NAMED or kind == 'shortcut':
+    if kind in (*NAMED, *SOURCE_KINDS, 'shortcut'):
         return ('browse', 'none')
     if kind in DYNAMIC:
         return ('none', 'info') if kind in ('clock', 'date') else ('info', 'none')
@@ -61,6 +64,9 @@ class Launcher:
         self.info_identity = None
         self.info_lines = ('', '')
         self.pack_due = float('inf')
+        self.background_key = None
+        self.background_due = float('inf')
+        self.background_uri = ''
         self.slide = 1
         self.copied_appearance: dict | None = None
 
@@ -97,7 +103,7 @@ class Launcher:
                 ref = page.specs[key]['content']
                 if ref['kind'] in LIVING:
                     def load():
-                        source = ref['kind'], ref.get('genre', ''), ref.get('actor', '')
+                        source = ref['kind'], ref.get('genre', ''), ref.get('actor', ''), ref.get('leaf', '')
                         if source not in candidates:
                             candidates[source] = self.services.living_cards(*source)
                         return candidates[source]
@@ -153,7 +159,7 @@ class Launcher:
             scene.invalidate_packs()
             self.pack_due = now + 30
         refresh_content = now >= self.next_poll and self.refresh(now=now)
-        if refresh_pack or refresh_content:
+        if refresh_pack or refresh_content or (not self.editing and now >= self.background_due):
             self.draw()
         scene.settle_backdrop(now)
         if now >= self.info_due:
@@ -162,6 +168,27 @@ class Launcher:
 
     def label(self, key):
         return BY_KEY[key].label if key in BY_KEY else self.views[key].title or self.view_refs[key]['kind'].title()
+
+    def update_background(self, page, now):
+        style = styles.background_style(page.background)
+        mode = style['mode']
+        pack = style.get('pack', '')
+        seconds = style.get('rotation', 60)
+        identity = page.id, mode, pack, seconds
+        changed = identity != self.background_key
+        if changed:
+            self.background_key, self.background_uri, self.background_due = identity, '', now
+        if (self.editing and not changed) or now < self.background_due:
+            return self.background_uri
+        if mode == 'rotating':
+            self.background_uri = self.services.rotate_background(pack, self.background_uri)
+            self.background_due = now + seconds
+        elif mode == 'now-playing':
+            self.background_uri = self.services.player_art()
+            self.background_due = now + 5
+        else:
+            self.background_due = float('inf')
+        return self.background_uri
 
     def draw(self):
         scene, grid = self.scene, self.grid
@@ -178,8 +205,9 @@ class Launcher:
         show_preview = self.proposal == 'Change focused information?'
         posters = {tile.key: tuple(card.artwork for card in self.widgets[tile.key][:3])
                    for tile in page.grid.tiles if tile.width > 1 and tile.key in self.widgets}
+        background = self.update_background(page, now)
         scene.sync(page, front, self.views, self.widgets, self.services.empty, now, self.slide,
-                   self.editing and not show_preview, posters=posters)
+                   self.editing and not show_preview, posters=posters, background_art=background)
         themed = (page.background, page.defaults, *(spec['appearance'] for spec in page.specs.values()))
         if any('pack' in style for style in themed):
             self.pack_due = min(self.pack_due, now+30)
@@ -218,6 +246,7 @@ class Launcher:
                  'Pending': '1' if grid.pending else '', 'EditLabel': 'Exit edit' if self.editing else 'Edit Home',
                  'MotionLabel': 'Reduce motion: ' + ('On' if page.grid.reduced_motion else 'Off'),
                  'PageName': page.name, 'PageNumber': f'Page {grid.book.pages.index(grid.page)+1} of {len(grid.book.pages)}',
+                 'HideBrand': '' if page.background.get('wordmark', True) else '1',
                  'Proxy': '1' if self.key is None else ''}
         for name, value in props.items():
             scene.prop(name, value)
@@ -290,7 +319,8 @@ class Launcher:
         return keys[idx] if idx is not None else None
 
     def appearance(self, old, background=False, caption='Tile appearance'):
-        options = (['Background source', 'Theme', 'Resource image', 'Backdrop shade', 'Clear overrides'] if background else
+        options = (['Background source', 'Theme', 'Resource image', 'Backdrop shade', 'Tile spacing',
+                    'Rotation interval', 'Tessera wordmark', 'Clear overrides'] if background else
                    ['Style preset', 'Accent', 'Theme', 'Artwork mode', 'Resource image', 'Show metadata',
                     'Finishing touches', 'Clear overrides'])
         i = self.choose('Page background' if background else caption, options)
@@ -323,13 +353,19 @@ class Launcher:
             'Style preset': ('preset', styles.TILE_ENUMS['preset']), 'Theme': ('theme', THEMES),
             'Artwork mode': ('art', ART_MODES), 'Accent': ('accent', styles.TILE_ENUMS['accent']),
             'Background source': ('mode', styles.BACKGROUND_ENUMS['mode']),
+            'Tile spacing': ('density', styles.BACKGROUND_ENUMS['density']),
+            'Rotation interval': ('rotation', (30, 60, 300)),
+            'Tessera wordmark': ('wordmark', styles.BACKGROUND_ENUMS['wordmark']),
             'Artwork framing': ('fit', styles.TILE_ENUMS['fit']), 'Backdrop shade': ('shade', styles.TILE_ENUMS['shade']),
             'Show metadata': ('metadata', (True, False)), 'Progress and watched': ('indicators', (True, False)),
         }[setting]
-        if key in ('metadata', 'indicators'):
+        if key in ('metadata', 'indicators', 'wordmark'):
             labels = ['Show', 'Hide']
         elif key == 'mode':
-            labels = ['Static background', 'Focused tile fanart']
+            labels = [{'static': 'Static background', 'focused': 'Focused tile fanart',
+                       'rotating': 'Rotating resource images', 'now-playing': 'Now-playing artwork'}[v] for v in values]
+        elif key == 'rotation':
+            labels = ['30 seconds', '1 minute', '5 minutes']
         else:
             labels = [str(v) if key == 'art' else str(v).capitalize() for v in values]
         item = self.choose(setting, labels + ['Use default'], values.index(old[key]) if key in old else len(values))
@@ -358,8 +394,12 @@ class Launcher:
             ref = self.pick_living(kind)
             if ref is None:
                 return None
-        elif kind in DYNAMIC or kind == 'spacer':
+        elif kind in (*DYNAMIC, 'spacer', 'favourites'):
             ref = {'kind': kind}
+        elif kind in SOURCE_KINDS:
+            ref = self.services.pick_source(kind)
+            if ref is None:
+                return None
         elif kind == 'color':
             selected = self.choose('Tile color', THEMES)
             if selected is None:
@@ -380,7 +420,12 @@ class Launcher:
 
     def pick_living(self, kind):
         ref = {'kind': kind}
-        if kind == 'random-movie':
+        if kind == 'smart-playlist-mix':
+            playlist = self.services.pick_source('smart-playlist')
+            if playlist is None:
+                return None
+            ref['leaf'] = playlist['leaf']
+        elif kind == 'random-movie':
             criterion = self.choose('Movie source', ['All movies', 'A genre', 'An actor'])
             if criterion is None:
                 return None
@@ -496,10 +541,11 @@ class Launcher:
         if len(book.pages) >= MAX_PAGES:
             self.notice = 'The canvas already has eight pages.'
             return
-        source = self.choose('New page', ['Empty page', 'Layout template', 'Generate from media', 'Duplicate existing page'])
+        source = self.choose('New page', ['Empty page', 'Layout template', 'Generate from media',
+                                         'Duplicate existing page', 'From Kodi favourites'])
         if source is None:
             return
-        template, origin, ref = None, None, None
+        template, origin, ref, refs = None, None, None, None
         default_name = f'Page {len(book.pages)+1}'
         if source == 1:
             idx = self.choose('Layout template', [shape.label for shape in TEMPLATES.values()] + ['Clock, music and pictures'])
@@ -523,15 +569,22 @@ class Launcher:
                 return
             origin = book.pages[idx]
             default_name = origin.name[:59] + ' copy'
+        elif source == 4:
+            refs = self.services.favourite_refs()
+            if not refs:
+                self.notice = 'No supported Kodi favourites are available.'
+                return
+            default_name = 'Kodi favourites'
         name = self.services.input('Page name', default_name[:64]).strip()
         if not name:
             return
         if not text(name, 64):
             self.notice = 'Use a page name of up to 64 printable characters.'
             return
-        if ref is not None:
+        if ref is not None or refs is not None:
             try:
-                preview = adding.preview_generated(book, name, ref, self.services.page_members(ref))
+                preview = (adding.preview_source_page(book, name, refs) if refs is not None else
+                           adding.preview_generated(book, name, ref, self.services.page_members(ref)))
             except adding.AddError as error:
                 self.notice = str(error)
                 return
@@ -675,6 +728,8 @@ class Launcher:
             if self.key in self.living:
                 card = self.living[self.key].displayed
                 self.notice = self.services.open_living(self.key, card, spec['action']) or ''
+            elif spec['content']['kind'] in SOURCE_KINDS:
+                self.notice = self.services.open_source(self.key, spec['content'], spec['action']) or ''
             else:
                 self.notice = self.services.open_item(spec['content'], spec['action']) or ''
         elif self.key in self.services.empty:

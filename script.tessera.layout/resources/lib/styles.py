@@ -44,8 +44,16 @@ class _BooleanChoices(tuple):
         return type(value) is bool
 
 
-BACKGROUND_ENUMS = {'scene': tuple(SCENES), 'mode': ('static', 'focused'),
+BACKGROUND_ENUMS = {'scene': tuple(SCENES), 'mode': ('static', 'focused', 'rotating', 'now-playing'),
+                    'density': ('spacious', 'standard', 'compact'),
+                    'rotation': (30, 60, 300), 'wordmark': _BooleanChoices((True, False)),
                     'shade': TILE_ENUMS['shade'], 'info_region': _BooleanChoices((False, True))}
+
+
+def normalize_density(value):
+    """Canonical draw preset; an absent or unknown choice uses the 0.6.0 grid."""
+    name = value.strip().lower() if isinstance(value, str) else ''
+    return name if name in BACKGROUND_ENUMS['density'] else 'standard'
 
 
 def with_scene(background, scene):

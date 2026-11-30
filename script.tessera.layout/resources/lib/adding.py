@@ -7,7 +7,7 @@ from typing import NamedTuple
 from uuid import uuid4
 
 from .canvas import Book, MAX_PAGES, Page, instance_id
-from .canvasstore import MAX_BYTES, NAMED, reference, text
+from .canvasstore import MAX_BYTES, NAMED, SOURCE_KINDS, reference, text
 from .grid import Grid, GridState, SIZE
 
 PRESETS = ('card', 'poster', 'fanart', 'portrait', 'minimal', 'compact', 'progress')
@@ -66,7 +66,7 @@ def _place(page, ref, preset, footprint=(1, 1), allow_duplicate=False):
     if not allow_duplicate and any(same_content(s['content'], ref) for s in page.specs.values()):
         raise Duplicate('This content is already on the page.')
     kind = ref['kind']
-    action = 'browse' if kind in (*NAMED, 'tvshow', 'season', 'album', 'music-artist') else 'info'
+    action = 'browse' if kind in (*NAMED, *SOURCE_KINDS, 'tvshow', 'season', 'album', 'music-artist') else 'info'
     if kind in ('heading', 'spacer', 'color', 'clock', 'date'):
         action = 'none'
     spec = {'content': deepcopy(ref), 'action': action, 'appearance': {'preset': preset} if preset else {}}
@@ -110,6 +110,21 @@ def preview_generated(book, name, root, members, *, preset=None):
     return Preview(replace(book, pages=book.pages + (page,)), page.id, tuple(keys))
 
 
+def preview_source_page(book, name, refs):
+    """Stage an editable page with a bounded selection from a local source."""
+    page = _new_page(book, name)
+    keys = []
+    for ref in islice(refs, MEMBER_LIMIT):
+        try:
+            page, key = _place(page, ref, None)
+        except Duplicate:
+            continue
+        keys.append(key)
+    if not keys:
+        raise AddError('No supported items are available for this page.')
+    return Preview(replace(book, pages=book.pages + (page,)), page.id, tuple(keys))
+
+
 def _select(dialog, title, options):
     i = dialog.select(title, options)
     return i if 0 <= i < len(options) else None
@@ -122,7 +137,7 @@ def season_label(ref):
 
 def choose_preview(book, ref, dialog, members, *, confirm=True):
     """Drive native choices and confirmation without saving. Back returns None."""
-    title = ref.get('name') or ref.get('title') or ref['kind'].title()
+    title = ref.get('name') or ref.get('title') or ref.get('leaf') or ref['kind'].title()
     if ref['kind'] == 'season':
         title = season_label(ref)
     pages = [p for p in book.pages if sum(t.width*t.height for t in p.grid.tiles) < SIZE*SIZE]

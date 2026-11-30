@@ -12,12 +12,32 @@ import xbmc
 import xbmcgui
 import xbmcvfs
 
-from . import adding, canvas_content, kodi_content, living, migration, migration_ui, resource_art, styles
+from . import (adding, canvas_content, kodi_content, living, local_sources, migration,
+               migration_ui, playlist_source, resource_art, styles)
 from .editor import Launcher
 
 XML = 'TesseraHome.xml'
 DIRECTIONS = {1: 'left', 2: 'right', 3: 'up', 4: 'down'}
 BACK_ACTIONS = (9, 10, 92)
+REQUEST = kodi_content.request
+
+
+def profile():
+    return Path(xbmcvfs.translatePath('special://profile/'))
+
+
+def source_choice(dialog, title, rows):
+    if not rows:
+        dialog.ok(title, 'No supported items are available.')
+        return None
+    entries = []
+    for row in rows:
+        entry = xbmcgui.ListItem(row.title, getattr(row, 'detail', ''), offscreen=True)
+        if getattr(row, 'artwork', ''):
+            entry.setArt({'thumb': row.artwork})
+        entries.append(entry)
+    index = dialog.select(title, entries, useDetails=True)
+    return rows[index] if 0 <= index < len(rows) else None
 
 
 class Services:
@@ -26,12 +46,96 @@ class Services:
     browse = staticmethod(kodi_content.browse)
     choices = staticmethod(canvas_content.choices)
     page_members = staticmethod(canvas_content.page_members)
-    describe = staticmethod(canvas_content.describe)
     refresh_interval = staticmethod(canvas_content.refresh_interval)
     open_item = staticmethod(canvas_content.open_item)
     resources = staticmethod(resource_art.choices)
     available = staticmethod(resource_art.available)
     open_living = staticmethod(kodi_content.open_living)
+
+    @staticmethod
+    def describe(ref):
+        kind = ref['kind']
+        if kind == 'favourites':
+            return canvas_content.View('Kodi favourites', 'COLLECTION', 'Browse saved Kodi shortcuts.')
+        if kind == 'smart-playlist':
+            return canvas_content.View(Path(ref['leaf']).stem, 'SMART PLAYLIST', 'Browse matching movies.')
+        if kind in ('favourite', 'video-addon'):
+            card = local_sources.describe(ref)
+            return canvas_content.View(card.title, card.detail.upper())
+        return canvas_content.describe(ref)
+
+    @staticmethod
+    def favourite_refs():
+        return tuple(dict(row.reference) for row in local_sources.list_favourites(REQUEST))
+
+    @staticmethod
+    def pick_source(kind):
+        dialog = xbmcgui.Dialog()
+        if kind == 'smart-playlist':
+            card = source_choice(dialog, 'Movie smart playlist', playlist_source.discover(profile()))
+        elif kind == 'favourite':
+            card = source_choice(dialog, 'Kodi favourite', local_sources.list_favourites(REQUEST))
+        else:
+            card = source_choice(dialog, 'Installed video add-on', local_sources.list_video_addons(REQUEST))
+            if card is None:
+                return None
+            choice = dialog.select(card.title, ['Open add-on root', 'Browse for a folder'])
+            if choice == 1:
+                card = source_choice(dialog, 'Choose add-on folder',
+                                     local_sources.list_video_directories(REQUEST, card.reference))
+            elif choice != 0:
+                return None
+        return dict(card.reference) if card else None
+
+    @staticmethod
+    def open_source(key, ref, action):
+        if action == 'none':
+            return ''
+        dialog = xbmcgui.Dialog()
+        kind = ref['kind']
+        if kind == 'favourites':
+            card = source_choice(dialog, 'Kodi favourites', local_sources.list_favourites(REQUEST))
+            if card is None:
+                return ''
+            ref = card.reference
+        elif kind == 'smart-playlist':
+            playlist = playlist_source.snapshot(REQUEST, profile(), ref)
+            if not playlist.cards:
+                dialog.ok(playlist.title, playlist.detail)
+                return ''
+            card = source_choice(dialog, playlist.title + ' · ' + playlist.detail, playlist.cards)
+            if card is None:
+                return ''
+            choice = dialog.select(card.title, ['Play', 'Media details'])
+            return kodi_content.open_living(key, card, ('play', 'info')[choice]) if choice in (0, 1) else ''
+        home = xbmcgui.Window(10000)
+        home.setProperty('Tessera.ReturnKey', key)
+        message = local_sources.activate(REQUEST, ref)
+        if message:
+            home.clearProperty('Tessera.ReturnKey')
+        return message
+
+    @staticmethod
+    def rotate_background(anchor, previous):
+        if not resource_art.available(anchor):
+            return ''
+        pack = anchor.split('/')[2]
+        choices = [uri for _, uri in resource_art.choices(pack)]
+        if not choices:
+            return anchor
+        current = previous or anchor
+        return choices[(choices.index(current) + 1) % len(choices)] if current in choices else choices[0]
+
+    @staticmethod
+    def player_art():
+        if not xbmc.getCondVisibility('Player.HasMedia'):
+            return ''
+        for label in ('VideoPlayer.Art(fanart)', 'MusicPlayer.Art(thumb)', 'MusicPlayer.Art(artist.fanart)',
+                      'VideoPlayer.Art(thumb)'):
+            image = styles.local_image(xbmc.getInfoLabel(label))
+            if image:
+                return image
+        return ''
 
     @staticmethod
     def import_mosaic(store):
@@ -45,12 +149,14 @@ class Services:
             return None
 
     @staticmethod
-    def living_cards(kind, genre, actor):
+    def living_cards(kind, genre, actor, leaf=''):
+        if kind == 'smart-playlist-mix':
+            return playlist_source.load_cards(REQUEST, profile(), {'kind': 'smart-playlist', 'leaf': leaf})
         return living.load_cards(kodi_content.request, kind, genre=genre, actor=actor)
 
     @staticmethod
     def living_view(kind, card):
-        section = {'random-movie': 'LIBRARY PICK', 'random-show': 'LIBRARY PICK',
+        section = {'random-movie': 'LIBRARY PICK', 'random-show': 'LIBRARY PICK', 'smart-playlist-mix': 'PLAYLIST PICK',
                    'recently-added-movies': 'RECENT MOVIE', 'recently-added-episodes': 'RECENT EPISODE'}[kind]
         if card is None:
             return canvas_content.View(section.title(), '', 'No matching media in this library.')
