@@ -14,6 +14,11 @@ from resources.lib.layout import BY_KEY
 
 
 def main():
+    args = sys.argv[1:]
+    if len(args) == 2 and args[0] == 'add-info' and args[1] in ('item', 'actor'):
+        from add_to_mosaic import add_info
+        add_info(args[1])
+        return
     auto = 'auto' in sys.argv[1:]
     if auto and not auto_allowed():
         return  # deferred Home onload after a native shortcut was already opened

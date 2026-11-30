@@ -4,8 +4,8 @@ from dataclasses import replace
 import json
 from time import monotonic
 
-from . import styles
-from .canvas import MAX_PAGES, THEMES, Canvas, instance_id
+from . import adding, styles
+from .canvas import MAX_PAGES, THEMES, Canvas
 from .canvasstore import ART_MODES, DYNAMIC, NAMED, reference, text, pack_path
 from .grid import FOOTPRINTS
 from .layout import BY_KEY
@@ -53,6 +53,7 @@ class Launcher:
         self.deadlines = {}
         self.next_poll = float('inf')
         self.slide = 1
+        self.copied_appearance: dict | None = None
 
     def session(self):
         # Never expose an uncommitted transfer through the Home return path.
@@ -302,7 +303,8 @@ class Launcher:
         grid, page = self.grid, self.grid.page
         keys = [t.key for t in page.grid.tiles]
         item = self.choose('Tile', ['Add shortcut or widget', 'Add content tile', 'Change content',
-                                    'Change action', 'Change appearance', 'Remove tile'])
+                                    'Change action', 'Change appearance', 'Remove tile',
+                                    'Duplicate custom tile', 'Copy appearance', 'Paste appearance'])
         if item is None:
             return
         if item == 0:
@@ -310,8 +312,13 @@ class Launcher:
             if key:
                 self.stage(grid.grid_edit('add', key), 'Add '+self.label(key)+'?', key)
             return
-        if item in (1, 2):
-            key = instance_id() if item == 1 else self.choose_key('Change content', [k for k in keys if k not in BY_KEY])
+        if item == 1:
+            choice = self.pick_content()
+            if choice is not None:
+                self.add_content(*choice)
+            return
+        if item == 2:
+            key = self.choose_key('Change content', [k for k in keys if k not in BY_KEY])
             if key is None:
                 return
             choice = self.pick_content()
@@ -323,17 +330,31 @@ class Launcher:
             action = old.get('action') if old.get('action') in allowed else allowed[0]
             spec = {'content': ref, 'action': action, 'appearance': {**old.get('appearance', {}), **style}}
             specs = {**page.specs, key: spec}
-            result = grid.grid_edit('add', key, specs=specs) if item == 1 else grid.update_page(specs=specs)
-            self.stage(result, 'Use this content?', key)
+            self.stage(grid.update_page(specs=specs), 'Use this content?', key)
             return
-        key = self.choose_key('Choose tile', keys)
+        if item == 8 and self.copied_appearance is None:
+            self.notice = 'Copy a tile appearance first.'
+            return
+        key = self.choose_key('Choose tile', [k for k in keys if k not in BY_KEY] if item == 6 else keys)
         if key is None:
             return
         title = self.label(key)
         if item == 5:
             self.stage(grid.grid_edit('remove', key), 'Remove '+title+'?')
             return
+        if item == 6:
+            result, new_key = grid.duplicate_tile(key)
+            self.stage(result, 'Duplicate '+title+'?', new_key)
+            return
         spec = dict(page.specs.get(key, {'content': {'kind': 'shortcut', 'key': key}, 'action': 'browse', 'appearance': {}}))
+        if item == 7:
+            self.copied_appearance = dict(spec['appearance'])
+            self.notice = 'Tile appearance copied.'
+            return
+        if item == 8:
+            spec['appearance'] = dict(self.copied_appearance or {})
+            self.stage(grid.update_page(specs={**page.specs, key: spec}), 'Apply copied appearance?', key)
+            return
         if item == 3:
             options = actions(spec['content']['kind'])
             action = self.choose('Select action for '+title, options, options.index(spec['action']) if spec['action'] in options else 0)
@@ -349,11 +370,29 @@ class Launcher:
             caption = 'Use this appearance for '+title+'?'
         self.stage(grid.update_page(specs={**page.specs, key: spec}), caption, key)
 
+    def add_content(self, ref, style):
+        try:
+            preview = self.services.choose_add(self.grid.book, ref)
+        except adding.AddError as error:
+            self.notice = str(error)
+            return
+        if preview is None:
+            return
+        key = preview.tile_ids[0]
+        book = replace(preview.book, active=preview.page_id)
+        page = book.page
+        spec = page.specs[key]
+        if style:
+            spec = {**spec, 'appearance': {**spec['appearance'], **style}}
+            book = book.update(replace(page, specs={**page.specs, key: spec}))
+        noun = 'this page' if len(preview.tile_ids) > 1 else 'this tile'
+        self.stage(self.grid.stage(book), f'Add {noun}?', key)
+
     def canvas_menu(self):
         grid, page = self.grid, self.grid.page
         item = self.choose('Canvas', ['Add page', 'Rename page', 'Reorder page', 'Remove page', 'Page background',
                                      'Default tile appearance', 'Arrange tiles', 'Page preset',
-                                     'Wrap pages: '+('On' if grid.book.wrap else 'Off'), 'Page theme'])
+                                     'Wrap pages: '+('On' if grid.book.wrap else 'Off'), 'Page theme', 'Duplicate page'])
         if item in (0, 1):
             if item == 0 and len(grid.book.pages) >= MAX_PAGES:
                 self.notice = 'The canvas already has eight pages.'
@@ -399,6 +438,8 @@ class Launcher:
             if idx is not None:
                 bg = styles.with_scene(page.background, scenes[idx] if idx < len(scenes) else None)
                 self.stage(grid.update_page(background=bg), names[idx]+'?')
+        elif item == 10:
+            self.stage(grid.duplicate_page(), 'Duplicate this page?')
 
     def tool(self, id_):
         grid = self.grid

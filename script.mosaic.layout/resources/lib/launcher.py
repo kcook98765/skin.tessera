@@ -11,7 +11,7 @@ from uuid import uuid4
 import xbmc
 import xbmcgui
 
-from . import canvas_content, kodi_content, resource_art
+from . import adding, canvas_content, kodi_content, resource_art
 from .editor import Launcher
 
 XML = 'MosaicHome.xml'
@@ -29,6 +29,34 @@ class Services:
     open_item = staticmethod(canvas_content.open_item)
     resources = staticmethod(resource_art.choices)
     available = staticmethod(resource_art.available)
+
+    @staticmethod
+    def choose_add(book, ref):
+        return adding.choose_preview(book, ref, xbmcgui.Dialog(), canvas_content.page_members, confirm=False)
+
+    @staticmethod
+    def pick_resource():
+        dialog = xbmcgui.Dialog()
+        packs = resource_art.packs()
+        if not packs:
+            dialog.ok('Mosaic image packs',
+                      'Install an image collection from the Kodi Add-on repository, then return here.')
+            return None
+        pack_index = dialog.select('Image pack', [label for label, _ in packs]) if len(packs) > 1 else 0
+        if not 0 <= pack_index < len(packs):
+            return None
+        pack_name, pack_id = packs[pack_index]
+        images = resource_art.choices(pack_id)
+        choices: list[str | xbmcgui.ListItem] = []
+        for label, uri in images:
+            entry = xbmcgui.ListItem(label.removeprefix(pack_name + ' · '), pack_name, offscreen=True)
+            entry.setArt({'thumb': uri, 'icon': uri})
+            choices.append(entry)
+        if not choices:
+            dialog.ok(pack_name, 'This pack has no supported image files.')
+            return None
+        image_index = dialog.select('Preview installed image', choices, useDetails=True)
+        return images[image_index][1] if 0 <= image_index < len(images) else None
 
     @staticmethod
     def input(title, default):

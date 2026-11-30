@@ -12,7 +12,7 @@ ADDON = Path(__file__).resolve().parents[1] / 'script.mosaic.layout'
 MEDIA = ADDON / 'resources/skins/Default/media'
 XML = MEDIA.parent / '1080i/MosaicHome.xml'
 sys.path.insert(0, str(ADDON))
-from resources.lib import editor, renderer as r
+from resources.lib import adding, editor, renderer as r
 from resources.lib.canvas import Book, Page, instance_id
 from resources.lib.content import Media
 from resources.lib.grid import DEFAULT_STATE, GridState, Tile
@@ -65,6 +65,9 @@ class MotionTests(unittest.TestCase):
         self.services.unavailable.return_value = ''
         self.services.refresh_interval.return_value = 0
         self.services.available.return_value = True
+        dialog = SimpleNamespace(select=lambda title, choices: self.services.choose(title, choices, 0))
+        self.services.choose_add.side_effect = lambda book, ref: adding.choose_preview(
+            book, ref, dialog, lambda _ref: (), confirm=False)
         clock = patch.object(editor, 'monotonic', return_value=0.0)
         self.clock = clock.start()
         self.addCleanup(clock.stop)
@@ -251,7 +254,7 @@ class MotionTests(unittest.TestCase):
         self.services.pick_resource.return_value = uri
         ui = self.start(GridState(()))
         self.remote('select')
-        self.toolbar(r.TILE_MENU, 'Add content tile', 'Movie', 'A film (2024)')
+        self.toolbar(r.TILE_MENU, 'Add content tile', 'Movie', 'A film (2024)', '1. Home', 'Use page default')
         key = ui.key
         self.assertEqual(self.window.props['Mosaic.Front.Icon'], 'image://cover')
         self.remote('select')
@@ -286,7 +289,7 @@ class MotionTests(unittest.TestCase):
         self.services.refresh_interval.side_effect = lambda ref: {'clock': 15, 'library-stats': 60}[ref['kind']]
         ui = self.start(GridState(()))
         self.remote('select')
-        self.toolbar(r.TILE_MENU, 'Add content tile', 'Library statistics')
+        self.toolbar(r.TILE_MENU, 'Add content tile', 'Library statistics', '1. Home', 'Use page default')
         self.remote('select')
         self.services.input.return_value = 'Preview'
         self.toolbar(r.CANVAS_MENU, 'Add page', 'Clock, music and pictures')
@@ -334,7 +337,7 @@ class MotionTests(unittest.TestCase):
         self.services.describe.return_value = SimpleNamespace(title='', section='', detail='', art='')
         self.start(GridState(()))
         self.remote('select')
-        self.toolbar(r.TILE_MENU, 'Add content tile', 'Spacer')
+        self.toolbar(r.TILE_MENU, 'Add content tile', 'Spacer', '1. Home', 'Use page default')
         self.assertEqual(self.window.props['Mosaic.Front.Title'], 'Spacer')
         self.remote('select', 'back')
         self.assertEqual(self.window.focus, r.PROXY)

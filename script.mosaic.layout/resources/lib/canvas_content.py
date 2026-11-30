@@ -4,14 +4,18 @@ from __future__ import annotations
 
 from datetime import datetime
 from functools import lru_cache
+from math import isfinite
 from random import choice
+import re
 from time import monotonic
 from typing import NamedTuple
 
 import xbmc
 import xbmcgui
 
+from .adding import MEMBER_LIMIT
 from .content import resume_seconds
+from .canvasstore import reference as validate_reference
 from .kodi_content import request
 
 LIMIT = 500
@@ -26,6 +30,8 @@ class View(NamedTuple):
     art: str = ""
     fanart: str = ""
     clearlogo: str = ""
+    progress: float | None = None
+    status: str = ""
 
 
 class Kind(NamedTuple):
@@ -43,7 +49,7 @@ CATALOG = {
     "tvshow": Kind("VideoLibrary.GetTVShows", "tvshows", "tvshowid",
                    VIDEO + ("year", "episode", "watchedepisodes", "genre", "studio", "cast")),
     "episode": Kind("VideoLibrary.GetEpisodes", "episodes", "episodeid",
-                    VIDEO + ("showtitle", "season", "episode", "resume", "director", "writer", "cast", "lastplayed")),
+                     VIDEO + ("tvshowid", "showtitle", "season", "episode", "resume", "director", "writer", "cast", "lastplayed")),
     "musicvideo": Kind("VideoLibrary.GetMusicVideos", "musicvideos", "musicvideoid",
                       VIDEO + ("year", "resume", "artist")),
     "album": Kind("AudioLibrary.GetAlbums", "albums", "albumid", AUDIO + ("musicbrainzalbumid",)),
@@ -178,6 +184,8 @@ def _art(row):
 
 def _view(kind, row):
     detail = []
+    progress = None
+    status = ""
     if kind == "episode":
         season, episode = (_integer(row.get(key)) for key in ("season", "episode"))
         detail.append(text(row.get("showtitle")))
@@ -190,17 +198,26 @@ def _view(kind, row):
         watched = _integer(row.get("watchedepisodes"))
         if total is not None and watched is not None:
             detail.append(f"{max(0, total - watched)} unwatched")
+            if total and watched:
+                progress = 100.0 * min(watched, total) / total
+                status = "watched" if watched >= total else "in-progress"
     rating = row.get("rating")
     if type(rating) in (int, float) and 0 < rating <= 10:
         detail.append(f"{rating:.1f}/10")
-    resumed = int(resume_seconds(row.get("resume")))
+    resume = row.get("resume")
+    resumed = int(resume_seconds(resume))
     if resumed:
         detail.append(f"Resume {resumed // 60}:{resumed % 60:02}")
+        status = "in-progress"
+        duration = resume.get("total") if isinstance(resume, dict) else None
+        if isinstance(duration, (int, float)) and not isinstance(duration, bool) and duration > 0 and isfinite(duration):
+            progress = 100.0 * min(resumed, duration) / duration
     elif row.get("playcount", 0):
-        detail.append("Watched" if kind not in ("song", "album") else "Played")
+        status = "watched" if kind not in ("song", "album") else "played"
+        detail.append(status.title())
     if kind in ("song", "album"):
         detail.append(text(row.get("displayartist")))
-    return View(_title(row), SECTIONS[kind], " · ".join(filter(None, detail)), *_art(row))
+    return View(_title(row), SECTIONS[kind], " · ".join(filter(None, detail)), *_art(row), progress, status)
 
 
 def _named(row, field):
@@ -224,6 +241,63 @@ def _associated(kind, name):
                 if _match_name(name, candidate):
                     yield source, row, portrait
                     break
+
+
+def metadata_label(value):
+    """A native metadata value, never a file/URI used as a fallback label."""
+    return isinstance(value, str) and bool(value.strip()) and not re.search(
+        r'://|^[/\\]|^[A-Za-z]:[/\\]', value.strip())
+
+
+def matched_reference(kind, row):
+    """Only offer native media the existing bounded provider can identify again."""
+    if not metadata_label(row.get('title')):
+        return None
+    ref = _reference(kind, row)
+    if any(not metadata_label(ref[k]) for k in ('show', 'artist', 'album') if k in ref):
+        return None
+    validate_reference(ref)
+    if not ref.get('unique'):
+        if kind == 'episode':
+            discriminated = ref.get('show') and 'season' in ref and 'episode' in ref
+        elif kind in ('album', 'song'):
+            discriminated = ref.get('artist') and (kind == 'album' or ref.get('album'))
+        else:
+            discriminated = ref.get('year')
+        if not discriminated:
+            return None
+    id_key = CATALOG[kind].id
+    native_id = row.get(id_key)
+    if type(native_id) is not int or native_id <= 0:
+        return None
+    match = resolve(ref, _rows(kind))
+    return ref if match is not None and match.get(id_key) == native_id else None
+
+
+def page_members(ref):
+    """Yield existing editable media references, joined by set/cast or native show ID."""
+    kind = ref['kind']
+    if kind == 'tvshow':
+        show = resolve(ref, _rows('tvshow'))
+        if not show or not show.get('tvshowid'):
+            return
+        rows = (('episode', row) for row in _rows('episode') if row.get('tvshowid') == show['tvshowid'])
+    elif kind in ('actor', 'set'):
+        rows = ((media, row) for media, row, _ in _associated(kind, ref['name'])
+                if kind != 'set' or media == 'movie')
+    else:
+        return
+    count = 0
+    for media, row in rows:
+        try:
+            member = matched_reference(media, row)
+        except ValueError:
+            continue
+        if member:
+            yield member
+            count += 1
+            if count == MEMBER_LIMIT:
+                return
 
 
 def choices(kind):

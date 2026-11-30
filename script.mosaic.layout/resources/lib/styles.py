@@ -7,7 +7,7 @@ from urllib.parse import unquote
 
 # Only explicit choices are persisted. Preset recipes are defaults, not a set of
 # writes to a tile: changing preset never destroys a metadata/art/colour mask.
-RECIPES = {
+RECIPES: dict[str, dict[str, str | bool]] = {
     'card': {},
     'poster': {'art': 'cover'},
     'fanart': {'art': 'fanart'},
@@ -76,7 +76,9 @@ def indicators(view, style):
     if not (style['metadata'] and style['indicators']):
         return None, ''
     value = getattr(view, 'progress', None)
-    percent = round(value) if type(value) in (int, float) and 0 <= value <= 100 and isfinite(value) else None
+    percent = None
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 100 and isfinite(value):
+        percent = round(value)
     status = getattr(view, 'status', '')
     badge = {'watched': 'WATCHED', 'played': 'PLAYED', 'in-progress': 'IN PROGRESS',
              'in progress': 'IN PROGRESS'}.get(status.lower(), '') if isinstance(status, str) else ''
@@ -96,7 +98,7 @@ def local_fanart(view):
     path = path.replace('\\', '/')
     if path.startswith('//') or not path.isprintable():
         return ''
-    if (path.startswith(('/', 'special://thumbnails/', 'special://profile/Thumbnails/', 'special://masterprofile/Thumbnails/',
+    if (path.startswith(('/', 'special://thumbnails/', 'special://profile/', 'special://masterprofile/',
                          'resource://resource.images.')) or re.match(r'^[a-zA-Z]:/', path)):
         return uri
     return ''

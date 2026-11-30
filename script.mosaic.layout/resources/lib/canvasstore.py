@@ -14,6 +14,7 @@ from .grid import GridState, Tile
 from .gridstore import GridStore, _replace, _unique_object
 from .layout import BY_KEY
 from .presets import FACTORY
+from .styles import BACKGROUND_ENUMS, TILE_ENUMS
 
 MAX_BYTES = 512 * 1024
 MEDIA_FIELDS = {
@@ -55,10 +56,15 @@ def pack_path(value):
 
 
 def appearance(a, background=False):
-    require(fields(a, (), ('theme', 'pack') if background else ('theme', 'art', 'pack', 'metadata')),
+    enums = BACKGROUND_ENUMS if background else TILE_ENUMS
+    optional = ('theme', 'pack') if background else ('theme', 'art', 'pack', 'metadata', 'indicators')
+    require(fields(a, (), (*optional, *enums)),
             'Unexpected appearance fields.')
     require(a.get('theme', 'navy') in THEMES and a.get('art', 'auto') in ART_MODES
-            and type(a.get('metadata', True)) is bool, 'Invalid tile appearance.')
+            and type(a.get('metadata', True)) is bool and type(a.get('indicators', False)) is bool,
+            'Invalid tile appearance.')
+    require(all(key not in a or a[key] in values for key, values in enums.items()),
+            'Unknown appearance option.')
     require('pack' not in a or pack_path(a['pack']), 'Invalid image resource.')
 
 
@@ -169,6 +175,9 @@ def write_lock(path):
         yield
 
 
+Revision = tuple[bytes | None, ...]
+
+
 class CanvasStore:
     def __init__(self, profile, default=FACTORY):
         self.legacy = GridStore(profile, default)
@@ -178,21 +187,19 @@ class CanvasStore:
         self.backup_path = self.path.with_suffix('.json.bak') if self.path else None
         self.lock_path = self.path.with_suffix('.lock') if self.path else None
         self.prior_paths = (root / 'canvas.json', root / 'canvas.json.bak') if self.path else ()
-        self._revision: tuple[bytes | None, bytes | None] | None = None
+        self._paths = (self.path, self.backup_path, *self.prior_paths, self.legacy.path, self.legacy.backup_path)
+        self._revision: Revision | None = None
 
     def load(self):
         problem = ''
         data = []
-        for path in (self.path, self.backup_path, *self.prior_paths):
-            if path is not None:
-                try:
-                    data.append(existing(path))
-                except OSError:
-                    data.append(None)
-                    problem = 'Saved canvas unreadable; using the previous layout.'
-        if self.path:
-            self._revision = (data[0], data[1])
-        for index, document in enumerate(data):
+        for path in self._paths:
+            try:
+                data.append(existing(path) if path is not None else None)
+            except OSError:
+                data.append(None)
+        self._revision = tuple(data) if self.path else None
+        for index, document in enumerate(data[:4]):
             if document is None:
                 continue
             try:
@@ -203,14 +210,27 @@ class CanvasStore:
         grid, notice = self.legacy.load()
         return Book.from_grid(grid), problem or notice
 
+    def snapshot(self):
+        book, _ = self.load()
+        if self._revision is None:
+            raise OSError('No local profile path.')
+        return book, self._revision
+
+    def save_if_unchanged(self, book, revision):
+        self._save(book, revision)
+
     def save(self, book):
+        self._save(book, self._revision)
+
+    def _save(self, book, expected):
         if self.path is None or self.backup_path is None or self.lock_path is None:
             raise OSError('No local profile path.')
         data = encode(book)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with write_lock(self.lock_path):
-            previous, backup = existing(self.path), existing(self.backup_path)
-            if self._revision is not None and self._revision != (previous, backup):
+            current = tuple(existing(path) if path is not None else None for path in self._paths)
+            previous, backup, *legacy = current
+            if expected is not None and expected != current:
                 raise OSError('The canvas changed in another window. Reopen Mosaic to edit it.')
             if previous == data:
                 return
@@ -222,6 +242,6 @@ class CanvasStore:
                 else:
                     _replace(self.backup_path, previous)
                     backup = previous
-            self._revision = (previous, backup)
+            self._revision = (previous, backup, *legacy)
             _replace(self.path, data)
-            self._revision = (data, backup)
+            self._revision = (data, backup, *legacy)

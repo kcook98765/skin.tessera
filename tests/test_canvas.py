@@ -146,6 +146,29 @@ class CanvasStoreTests(unittest.TestCase):
             stale.save(original)
         self.assertEqual(CanvasStore(self.profile).load()[0], changed)
 
+    def test_context_snapshot_binds_the_exact_migration_source(self):
+        initial = Book.from_grid(MINIMAL)
+        legacy = self.profile / 'canvas.json'
+        legacy.write_bytes(encode(initial).replace(b'"version":4', b'"version":3'))
+        book, revision = self.store.snapshot()
+        legacy.write_bytes(legacy.read_bytes() + b'\n')
+        with self.assertRaisesRegex(OSError, 'changed in another window'):
+            self.store.save_if_unchanged(book, revision)
+        self.assertFalse(self.store.path.exists())
+
+    def test_visual_options_round_trip_and_remain_allowlisted(self):
+        original = Book.from_grid(MINIMAL)
+        themed = replace(original.page, background={'scene': 'cinema', 'mode': 'focused', 'shade': 'soft'},
+                         defaults={'preset': 'progress', 'accent': 'ice', 'indicators': True, 'fit': 'crop'})
+        book = replace(original, pages=(themed,))
+        self.assertEqual(decode(encode(book)), book)
+        for category, options in [('background', {'mode': 'https://local.invalid/'}),
+                                  ('defaults', {'preset': 'unknown'}),
+                                  ('defaults', {'indicators': 1})]:
+            invalid = replace(themed, **{category: options})
+            with self.subTest(category=category), self.assertRaises(ValueError):
+                encode(replace(book, pages=(invalid,)))
+
     def test_typed_media_identities_round_trip_without_widening_legacy_fields(self):
         examples = [
             {'kind': 'song', 'title': 'Single', 'album': 'Record', 'artist': 'Trio', 'year': 2020,

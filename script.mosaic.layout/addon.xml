@@ -1,10 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<addon id="script.mosaic.layout" name="Mosaic Home" version="0.3.1" provider-name="Mosaic">
+<addon id="script.mosaic.layout" name="Mosaic Home" version="0.4.0" provider-name="Mosaic">
     <requires>
         <import addon="xbmc.python" version="3.0.1" />
     </requires>
     <extension point="xbmc.python.script" library="default.py">
         <provides>executable</provides>
+    </extension>
+    <extension point="kodi.context.item">
+        <menu id="kodi.core.main">
+            <item library="add_to_mosaic.py">
+                <label>Add to Mosaic</label>
+                <visible>Integer.IsGreater(ListItem.DBID,0) + String.IsEmpty(Container.PluginName) + [[String.StartsWith(Container.FolderPath,videodb://) + [String.IsEqual(ListItem.DBType,movie) | String.IsEqual(ListItem.DBType,tvshow) | String.IsEqual(ListItem.DBType,episode) | String.IsEqual(ListItem.DBType,set)]] | [String.StartsWith(Container.FolderPath,musicdb://) + [String.IsEqual(ListItem.DBType,song) | String.IsEqual(ListItem.DBType,album)]]]</visible>
+            </item>
+        </menu>
     </extension>
     <extension point="xbmc.addon.metadata">
         <summary lang="en_GB">A remote-first home launcher for Kodi</summary>

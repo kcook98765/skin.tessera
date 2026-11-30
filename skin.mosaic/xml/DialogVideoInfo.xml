@@ -309,7 +309,8 @@
 					<onup condition="!System.HasAddon(script.embuary.info) + !String.IsEqual(ListItem.DBType,set)">InstallAddon(script.embuary.info)</onup>
 					<onleft>50</onleft>
 					<onright>50</onright>
-					<ondown>140</ondown>
+					<ondown condition="Control.IsVisible(446)">446</ondown>
+					<ondown condition="!Control.IsVisible(446)">140</ondown>
 					<scrolltime>200</scrolltime>
 					<orientation>horizontal</orientation>
 					<itemlayout height="317" width="245" condition="!Container.Content(Sets)">
@@ -540,6 +541,20 @@
 						<param name="label" value="$VAR[VideoInfoPlayButtonLabelVar]" />
 					</include>
 					<include content="InfoDialogButton">
+						<param name="id" value="445" />
+						<param name="icon" value="icons/infodialogs/info.png" />
+						<param name="label" value="Add to Mosaic" />
+						<param name="onclick_1" value="RunScript(script.mosaic.layout,add-info,item)" />
+						<param name="visible" value="System.AddonIsEnabled(script.mosaic.layout) + String.StartsWith(Container.FolderPath,videodb://) + Integer.IsGreater(ListItem.DBID,0) + [String.IsEqual(ListItem.DBType,movie) | String.IsEqual(ListItem.DBType,tvshow) | String.IsEqual(ListItem.DBType,episode) | String.IsEqual(ListItem.DBType,set)]" />
+					</include>
+					<include content="InfoDialogButton">
+						<param name="id" value="446" />
+						<param name="icon" value="icons/infodialogs/director.png" />
+						<param name="label" value="Add actor to Mosaic" />
+						<param name="onclick_1" value="RunScript(script.mosaic.layout,add-info,actor)" />
+						<param name="visible" value="Control.IsVisible(445) + !String.IsEqual(ListItem.DBType,set) + !String.IsEmpty(Container(50).ListItem.Label)" />
+					</include>
+					<include content="InfoDialogButton">
 						<param name="id" value="11" />
 						<param name="icon" value="icons/infodialogs/trailer.png" />
 						<param name="label" value="$LOCALIZE[20410]" />
@@ -720,6 +735,15 @@
 					<height>44</height>
 					<shadowcolor>text_shadow</shadowcolor>
 					<label>$LOCALIZE[31125]</label>
+					<visible>!Control.IsVisible(446)</visible>
+				</control>
+				<control type="label">
+					<left>74</left>
+					<width>900</width>
+					<height>44</height>
+					<shadowcolor>text_shadow</shadowcolor>
+					<label>$LOCALIZE[31125]   ·   Down: Add actor to Mosaic</label>
+					<visible>Control.IsVisible(446)</visible>
 				</control>
 			</control>
 			<control type="group">

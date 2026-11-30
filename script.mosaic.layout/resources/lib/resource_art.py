@@ -29,7 +29,7 @@ def available(uri):
     return bool(valid(uri) and xbmcvfs.exists(uri))
 
 
-def choices():
+def packs():
     result = request("Addons.GetAddons", {"type": "kodi.resource.images", "enabled": True, "installed": True,
                                          "properties": ["name"],
                                          "limits": {"start": 0, "end": MAX_PACKS}})
@@ -41,7 +41,16 @@ def choices():
         addon = row.get("addonid") if isinstance(row, dict) else None
         if not isinstance(addon, str) or not PACK.fullmatch(addon):
             continue
-        label = row.get("name") or addon
+        name = row.get("name")
+        output.append((name if isinstance(name, str) and name else addon, addon))
+    return sorted(output)
+
+
+def choices(selected=None):
+    output = []
+    for label, addon in packs():
+        if selected is not None and addon != selected:
+            continue
         parts = [""]
         for directory in parts:
             root = f"resource://{addon}/{directory}"
