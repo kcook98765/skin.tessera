@@ -1,5 +1,6 @@
 """Replay real controller events against the shipped XML control pool and a fake clock."""
 
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 import sys
@@ -216,6 +217,65 @@ class MotionTests(unittest.TestCase):
         self.toolbar(r.CANVAS_MENU, 'Page theme', 'Reset theme')
         self.remote('select')
         self.assertEqual(self.store.path.read_bytes(), before)
+
+    def test_paste_page_appearance_cancels_saves_and_undoes_without_moving_tiles(self):
+        key = instance_id()
+        source = Page('home', 'Source', GridState((Tile('movies', 3, 2),)),
+                      {'movies': {'content': {'kind': 'shortcut', 'key': 'movies'},
+                                  'action': 'browse', 'appearance': {'accent': 'gold'}}},
+                      {'scene': 'music', 'density': 'compact', 'info_region': True,
+                       'pack': 'resource://resource.images.canvas/background.jpg'},
+                      {'art': 'fanart', 'pack': 'resource://resource.images.canvas/tile.png'}, 'movies')
+        dest = Page('page-'+'a'*32, 'Destination', GridState((Tile(key, 0, 0, 2), Tile('music', 3, 1, 1, 2))),
+                    {key: {'content': {'kind': 'movie', 'title': 'A film'},
+                           'action': 'info', 'appearance': {'art': 'none'}}},
+                    {'density': 'spacious', 'wordmark': False}, {'metadata': False}, key)
+        CanvasStore(self.profile).save(Book((source, dest), source.id))
+        self.services.describe.return_value = SimpleNamespace(title='A film', section='', detail='', art='')
+        ui = self.start()
+        self.toolbar(r.EDIT)
+        menu = (r.CANVAS_MENU, 'Page appearance options')
+        before = self.store.path.read_bytes()
+        self.toolbar(*menu, 'Copy page appearance')
+        self.assertFalse(ui.grid.pending)
+        self.assertEqual(self.store.path.read_bytes(), before)
+        self.remote('down', 'right')
+        original = Book((source, dest), dest.id)
+        self.assertEqual(ui.grid.book, original)
+        pasted = original.update(replace(dest, background=source.background, defaults=source.defaults))
+
+        self.toolbar(*menu, 'Paste page appearance')
+        self.assertTrue(ui.grid.pending)
+        self.assertEqual(ui.grid.book, pasted)
+        self.assertEqual(ui.key, key)
+        self.assertEqual(self.store.path.read_bytes(), before)
+        self.remote('back')
+        self.assertFalse(ui.grid.pending)
+        self.assertEqual((ui.grid.book, ui.key), (original, key))
+        self.assertEqual(self.store.path.read_bytes(), before)
+        self.assertFalse(ui.grid.history)
+
+        self.toolbar(*menu, 'Paste page appearance')
+        self.remote('select')
+        self.assertEqual(self.store.load()[0], pasted)
+        self.toolbar(r.UNDO)
+        self.assertEqual(self.store.load()[0], original)
+
+    def test_empty_and_identical_page_appearance_pastes_do_not_stage_or_write(self):
+        menu = (r.CANVAS_MENU, 'Page appearance options')
+        for session, copy_first, notice in (('first', False, 'Copy a page appearance first.'),
+                                            ('with copy', True, 'Page appearance already matches.'),
+                                            ('after copy', False, 'Copy a page appearance first.')):
+            with self.subTest(session=session):
+                ui = self.start()
+                self.toolbar(r.EDIT)
+                if copy_first:
+                    self.toolbar(*menu, 'Copy page appearance')
+                self.toolbar(*menu, 'Paste page appearance')
+                self.assertEqual(self.window.props['Tessera.Hint'], notice)
+                self.assertFalse(ui.grid.pending)
+                self.assertFalse(ui.grid.history)
+                self.assertFalse(self.store.path.exists())
 
     def test_focus_art_debounces_on_existing_tick_without_probes_or_provider_refresh(self):
         keys = [instance_id(), instance_id()]
