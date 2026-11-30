@@ -72,9 +72,9 @@ def _sample_properties(sample):
         for key, value in (('Title', sample.title), ('Section', sample.section), ('Detail', sample.detail)):
             if value:
                 yield key, ' '.join(value[:256].replace('[', '(').replace(']', ')').split())
-        for key, value in (('PhotoFit', sample.photo_fit), ('ForegroundFit', sample.foreground_fit),
-                           ('Shelf', sample.shelf)):
-            if value:
+        for key, enabled in (('PhotoFit', sample.photo_fit), ('ForegroundFit', sample.foreground_fit),
+                             ('Shelf', sample.shelf)):
+            if enabled:
                 yield key, '1'
         layers = (('Foreground', sample.foreground),)
     elif isinstance(sample, BackdropSample):

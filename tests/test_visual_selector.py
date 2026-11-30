@@ -288,7 +288,9 @@ class VisualSourceTests(unittest.TestCase):
         self.assertEqual(self.dialog.select.call_args.args[1][0].art['thumb'], root + 'Movies.png')
         self.dialog.browseSingle.return_value = '/local/cover.png'
         self.assertEqual(self.launcher.Services.browse_image('Choose artwork'), '/local/cover.png')
-        self.dialog.browseSingle.assert_called_once_with(2, 'Choose artwork', 'local')
+        self.dialog.browseSingle.assert_called_once_with(2, 'Choose artwork', 'local', defaultt='special://profile/')
+        self.dialog.browseSingle.return_value = 'special://profile/'
+        self.assertEqual(self.launcher.Services.browse_image('Choose artwork'), '')
 
     def test_pack_metadata_uses_local_native_assets_and_falls_back_to_bounded_vfs(self):
         addon = 'resource.images.local'

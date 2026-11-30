@@ -212,6 +212,7 @@ class MotionTests(unittest.TestCase):
         self.toolbar(r.CANVAS_MENU, 'Page theme', 'Music')
         self.remote('select')
         saved = self.store.load()[0].page
+        self.assertEqual(saved.background['mode'], 'static')
         self.assertEqual((saved.specs, saved.grid, saved.defaults, saved.focus),
                          (origin.specs, origin.grid, origin.defaults, origin.focus))
         self.toolbar(r.CANVAS_MENU, 'Page theme', 'Reset theme')
@@ -380,7 +381,7 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(props['Tessera.Backdrop'], str(asset))
         asset.unlink()
         self.start()
-        self.assertEqual((props['Tessera.Backdrop'], props['Tessera.FocusArt']), (pack, '/media/still.png'))
+        self.assertEqual((props['Tessera.Backdrop'], props['Tessera.FocusArt']), (pack, ''))
         self.assertEqual(self.store.load()[0].page, saved)
 
     def test_foreground_roles_preserve_background_content_and_action(self):
