@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<addon id="script.tessera.layout" name="Tessera Home" version="0.7.2" provider-name="Tessera contributors">
+<addon id="script.tessera.layout" name="Tessera Home" version="0.7.3" provider-name="Tessera contributors">
     <requires>
         <import addon="xbmc.python" version="3.0.1" />
     </requires>
@@ -26,6 +26,9 @@ Build and edit Tessera home pages with a directional remote. Move and resize til
         <assets>
             <icon>resources/branding/icon.png</icon>
             <fanart>resources/fanart.jpg</fanart>
+            <screenshot>resources/screenshots/07-edit.jpg</screenshot>
+            <screenshot>resources/screenshots/08-move.jpg</screenshot>
+            <screenshot>resources/screenshots/09-appearance.jpg</screenshot>
         </assets>
     </extension>
 </addon>

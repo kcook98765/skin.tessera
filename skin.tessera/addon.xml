@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<addon id="skin.tessera" version="0.7.2" name="Tessera" provider-name="Tessera contributors">
+<addon id="skin.tessera" version="0.7.3" name="Tessera" provider-name="Tessera contributors">
     <requires>
         <import addon="xbmc.gui" version="5.17.0"/>
-        <import addon="script.tessera.layout" version="0.7.2"/>
+        <import addon="script.tessera.layout" version="0.7.3"/>
     </requires>
     <extension point="xbmc.gui.skin" debugging="false">
         <res width="1920" height="1080" aspect="16:9" default="true" folder="xml"/>
@@ -19,6 +19,16 @@ Arrange your Kodi home with a directional remote. Create pages of shortcuts, loc
         <assets>
             <icon>resources/branding/icon.png</icon>
             <fanart>resources/fanart.jpg</fanart>
+            <screenshot>resources/screenshots/01-default.jpg</screenshot>
+            <screenshot>resources/screenshots/02-cinema.jpg</screenshot>
+            <screenshot>resources/screenshots/03-collection.jpg</screenshot>
+            <screenshot>resources/screenshots/04-actor.jpg</screenshot>
+            <screenshot>resources/screenshots/05-tv.jpg</screenshot>
+            <screenshot>resources/screenshots/06-music.jpg</screenshot>
+            <screenshot>resources/screenshots/07-edit.jpg</screenshot>
+            <screenshot>resources/screenshots/08-move.jpg</screenshot>
+            <screenshot>resources/screenshots/09-appearance.jpg</screenshot>
+            <screenshot>resources/screenshots/10-living.jpg</screenshot>
         </assets>
     </extension>
 </addon>

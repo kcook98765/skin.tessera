@@ -1,9 +1,40 @@
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from xml.etree.ElementTree import fromstring
 from zipfile import ZipFile
 
 from tools import package
+
+
+class ScreenshotPackageTests(unittest.TestCase):
+    def test_ordered_jpeg_galleries_are_packaged_unchanged(self):
+        from PIL import Image
+
+        with TemporaryDirectory(dir=package.ROOT) as temporary:
+            destination = package.build(package.ROOT, Path(temporary))
+            version = destination.name.removeprefix("tessera-")
+            for addon_id in package.ADDONS:
+                source = package.ROOT / addon_id
+                filename = f"{addon_id}-{version}.zip"
+                with self.subTest(addon=addon_id), ZipFile(destination / filename) as archive:
+                    manifest = fromstring(archive.read(f"{addon_id}/addon.xml"))
+                    paths = [node.text for node in manifest.findall(
+                        "extension[@point='xbmc.addon.metadata']/assets/screenshot")]
+                    self.assertTrue(1 <= len(paths) <= 10, paths)
+                    gallery = "resources/screenshots"
+                    expected = sorted(path.relative_to(source).as_posix()
+                                      for path in (source / gallery).glob("*.jpg"))
+                    self.assertEqual(paths, expected)
+                    self.assertEqual(sorted(name for name in archive.namelist()
+                                            if name.startswith(f"{addon_id}/{gallery}/")),
+                                     [f"{addon_id}/{path}" for path in paths])
+                    for path in paths:
+                        with self.subTest(path=path), Image.open(source / path) as image:
+                            self.assertEqual((image.format, image.size), ("JPEG", (1280, 720)))
+                            image.load()
+                            self.assertEqual(archive.read(f"{addon_id}/{path}"),
+                                             (source / path).read_bytes())
 
 
 class PackageTests(unittest.TestCase):
