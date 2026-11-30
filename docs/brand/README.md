@@ -17,11 +17,13 @@ The renderer uses only the checked-in SVG and font. Edit the `mosaic`, `skin-til
 
 | Output | Size | Format |
 | --- | --- | --- |
-| `skin.tessera/resources/icon.png` | 512 × 512 | Opaque RGB PNG |
-| `script.tessera.layout/resources/icon.png` | 512 × 512 | Opaque RGB PNG |
+| `skin.tessera/resources/branding/icon.png` | 512 × 512 | Opaque RGB PNG |
+| `script.tessera.layout/resources/branding/icon.png` | 512 × 512 | Opaque RGB PNG |
 | `skin.tessera/resources/fanart.jpg` | 1920 × 1080 | JPEG; also the README header |
 | `script.tessera.layout/resources/fanart.jpg` | 1920 × 1080 | JPEG |
 | `skin.tessera/resources/splash.png` | 1920 × 1080 | RGB PNG |
+
+Both add-ons use `resources/branding/icon.png` so Kodi has a new VFS path for each icon instead of reusing the cached texture from `resources/icon.png` after an upgrade. The `icon.png` basename stays the same.
 
 ## Attribution
 

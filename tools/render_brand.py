@@ -111,7 +111,7 @@ def main():
     dest = parser.parse_args().output_root
     for addon, layout in (("skin.tessera", False), ("script.tessera.layout", True)):
         assets = dest / addon / "resources"
-        icon(layout).save(assets / "icon.png")
+        icon(layout).save(assets / "branding" / "icon.png")
         fanart(layout).save(assets / "fanart.jpg")
     splash().save(dest / "skin.tessera/resources/splash.png")
 

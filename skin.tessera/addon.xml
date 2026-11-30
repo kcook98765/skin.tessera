@@ -17,7 +17,7 @@ Arrange your Kodi home with a directional remote. Create pages of shortcuts, loc
         <source>https://github.com/kcook98765/skin.tessera</source>
         <website>https://github.com/kcook98765/skin.tessera</website>
         <assets>
-            <icon>resources/icon.png</icon>
+            <icon>resources/branding/icon.png</icon>
             <fanart>resources/fanart.jpg</fanart>
         </assets>
     </extension>

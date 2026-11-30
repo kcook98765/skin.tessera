@@ -19,8 +19,9 @@ class BrandTests(unittest.TestCase):
             with self.subTest(addon=manifest.get("id")):
                 metadata = manifest.find("extension[@point='xbmc.addon.metadata']")
                 self.assertEqual(metadata.findtext("description[@lang='en_GB']").splitlines()[0], TAGLINE)
-                self.assertEqual(metadata.findtext("assets/icon"), "resources/icon.png")
+                self.assertEqual(metadata.findtext("assets/icon"), "resources/branding/icon.png")
                 self.assertEqual(metadata.findtext("assets/fanart"), "resources/fanart.jpg")
+                self.assertFalse((ROOT / manifest.get("id") / "resources/icon.png").exists())
 
     def test_shipped_images_decode_in_expected_format_size_and_color_mode(self):
         try:
@@ -30,7 +31,7 @@ class BrandTests(unittest.TestCase):
 
         assets = [("skin.tessera/resources/splash.png", "PNG", (1920, 1080))]
         for addon in ADDONS:
-            assets.extend(((f"{addon}/resources/icon.png", "PNG", (512, 512)),
+            assets.extend(((f"{addon}/resources/branding/icon.png", "PNG", (512, 512)),
                            (f"{addon}/resources/fanart.jpg", "JPEG", (1920, 1080))))
         for path, format_, size in assets:
             with self.subTest(path=path), Image.open(ROOT / path) as image:
