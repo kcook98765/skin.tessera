@@ -112,7 +112,7 @@ def from_listitem(item, folder, plugin):
     else:
         raise AddError(INVALID)
     kind = tag.getMediaType()
-    if kind == 'artist' and folder.lower() == 'musicdb://artists/':
+    if kind == 'artist' and _node(folder, 'musicdb://artists/', {'albumartistsonly=false', 'albumartistsonly=true'}):
         return _artist_source(tag, item.getPath())
     if kind == 'season' and folder.lower().startswith('videodb://tvshows/titles/'):
         return _season_source(tag, folder, item.getPath())

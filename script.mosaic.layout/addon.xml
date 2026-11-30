@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<addon id="script.mosaic.layout" name="Mosaic Home" version="0.5.1" provider-name="Mosaic">
+<addon id="script.mosaic.layout" name="Mosaic Home" version="0.5.2" provider-name="Mosaic">
     <requires>
         <import addon="xbmc.python" version="3.0.1" />
     </requires>
@@ -10,17 +10,7 @@
         <menu id="kodi.core.main">
             <item library="add_to_mosaic.py">
                 <label>Add to Mosaic</label>
-                <visible>Integer.IsGreater(ListItem.DBID,0) + String.IsEmpty(Container.PluginName) + [[Window.IsActive(videos) + String.StartsWith(Container.FolderPath,videodb://) + [String.IsEqual(ListItem.DBType,movie) | String.IsEqual(ListItem.DBType,tvshow) | String.IsEqual(ListItem.DBType,episode) | String.IsEqual(ListItem.DBType,set) | String.IsEqual(ListItem.DBType,musicvideo)]] | [Window.IsActive(music) + String.StartsWith(Container.FolderPath,musicdb://) + [String.IsEqual(ListItem.DBType,song) | String.IsEqual(ListItem.DBType,album)]]]</visible>
-            </item>
-            <!-- Fixed args distinguish these menu entries in CContextMenuItem::operator==.
-                 The extension always proves the subject from sys.listitem. -->
-            <item library="add_to_mosaic.py" args="artist">
-                <label>Add to Mosaic</label>
-                <visible>Window.IsActive(music) + String.IsEqual(Container.FolderPath,musicdb://artists/) + String.IsEmpty(Container.PluginName) + Integer.IsGreater(ListItem.DBID,0) + String.IsEqual(ListItem.DBType,artist)</visible>
-            </item>
-            <item library="add_to_mosaic.py" args="season">
-                <label>Add to Mosaic</label>
-                <visible>Window.IsActive(videos) + String.StartsWith(Container.FolderPath,videodb://tvshows/titles/) + String.IsEmpty(Container.PluginName) + Integer.IsGreater(ListItem.DBID,0) + String.IsEqual(ListItem.DBType,season) + !String.IsEmpty(ListItem.Season) + Integer.IsGreater(ListItem.Season,-1)</visible>
+                <visible>Integer.IsGreater(ListItem.DBID,0) + String.IsEmpty(Container.PluginName) + [[Window.IsActive(videos) + String.StartsWith(Container.FolderPath,videodb://) + [String.IsEqual(ListItem.DBType,movie) | String.IsEqual(ListItem.DBType,tvshow) | String.IsEqual(ListItem.DBType,episode) | String.IsEqual(ListItem.DBType,set) | String.IsEqual(ListItem.DBType,musicvideo) | [Container.Content(seasons) + String.IsEqual(ListItem.DBType,season) + !String.IsEqual(ListItem.Season,-1)]]] | [Window.IsActive(music) + String.StartsWith(Container.FolderPath,musicdb://) + [String.IsEqual(ListItem.DBType,song) | String.IsEqual(ListItem.DBType,album) | [String.StartsWith(Container.FolderPath,musicdb://artists/) + String.IsEqual(ListItem.DBType,artist)]]]]</visible>
             </item>
         </menu>
     </extension>

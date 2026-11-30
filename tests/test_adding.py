@@ -137,11 +137,13 @@ class NativeSourceTests(unittest.TestCase):
 
     def test_manifest_runtime_types_match_and_cast_preserves_select_and_up(self):
         root = ET.parse(ADDON/'addon.xml')
-        item = root.find('.//extension[@point="kodi.context.item"]/menu[@id="kodi.core.main"]/item')
+        items = root.findall('.//extension[@point="kodi.context.item"]/menu[@id="kodi.core.main"]/item')
+        self.assertEqual(len(items), 1)
+        item = items[0]
         self.assertTrue((ADDON/item.get('library')).is_file())
         condition = item.findtext('visible')
         self.assertEqual(set(re.findall(r'String.IsEqual\(ListItem.DBType,(\w+)\)', condition)),
-                         set(self.source.VIDEO + self.source.AUDIO))
+                         set(self.source.VIDEO + self.source.AUDIO + ('artist', 'season')))
         self.assertIn('ListItem.DBID', condition)
         info = ET.parse(ROOT/'skin.mosaic/xml/DialogVideoInfo.xml')
         cast = info.find('.//control[@id="50"]')
