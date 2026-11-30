@@ -68,7 +68,7 @@ The same menu can add a **Kodi favourite**, a **Favourites collection** of suppo
 
 Use **Tile → Copy appearance** and **Tile → Paste appearance** to reuse a tile's explicit styling. In **Canvas → Page appearance options**, you can apply the copied style to all tiles on a page or use **Copy page appearance** and **Paste page appearance** to transfer a page's background and tile defaults. You can switch pages between copying and pasting. These actions preserve tile positions, content and actions. Press Select to apply the preview or Back to cancel.
 
-For optional photography or artwork, open **Add-ons → Install from repository → Kodi Add-on repository → Image collections** and install a pack such as **Skin Backgrounds – Titanium**. In Tessera's tile or page appearance menu, choose **Resource image**, select an image from the installed pack and confirm the preview.
+For optional photography or artwork, open **Add-ons → Install from repository → Kodi Add-on repository → Image collections** and install a pack such as **Skin Backgrounds – Titanium**. In Tessera's tile or page appearance menu, choose **Resource image**. Browse installed packs and images with the remote; the focused row shows its artwork beside the list. Select an image and confirm the change on the canvas. [Visual selector audit](docs/VISUAL-SELECTORS.md)
 
 Choose **Canvas → Page background → Tile spacing** for spacious, standard or compact gutters without moving tiles. From the same menu, choose a resource image and **Rotating resource images** to cycle through its installed pack, or choose **Now-playing artwork** for local Kodi artwork. Use **Tessera wordmark** to hide the logo and name on a page. [Content formats and compatibility](docs/TESSERA-DESIGN.md)
 

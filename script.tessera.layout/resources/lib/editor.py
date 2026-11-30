@@ -13,6 +13,7 @@ from .presets import PRESETS
 from .renderer import (CANVAS_MENU, EDIT, FIRST, KEYS, PROXY, REDUCE, RESIZE, TILE_MENU,
                        TOOLS, UNDO, FOCUS_DELAY, TileScene)
 from .templates import TEMPLATES
+from .visual_selector import Row
 
 KINDS = (('Kodi favourite', 'favourite'), ('Favourites collection', 'favourites'),
          ('Smart playlist', 'smart-playlist'), ('Installed video add-on', 'video-addon'),
@@ -339,7 +340,7 @@ class Launcher:
                 if item == 1:
                     del style['pack']
                     return style
-            uri = self.services.pick_resource()
+            uri = self.services.pick_resource(style['pack']) if 'pack' in style else self.services.pick_resource()
             if not pack_path(uri):
                 return None
             style['pack'] = uri
@@ -564,6 +565,8 @@ class Launcher:
             if item is None:
                 return
             default_name, ref = rows[item]
+            if isinstance(default_name, Row):
+                default_name = default_name.caption
         elif source == 3:
             idx = self.choose('Duplicate which page?', [p.name for p in book.pages], book.pages.index(grid.page))
             if idx is None:
