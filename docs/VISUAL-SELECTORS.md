@@ -1,17 +1,24 @@
-# Visual selector audit · issue #13, phase 1
+# Visual selectors
 
-This audit starts from Tessera 0.7.3. The companion passes real `ListItem`s with a title, secondary label and optional art to `Dialog.select(useDetails=True)`. Kodi 21.3 Omega's [Dialog.cpp](https://github.com/xbmc/xbmc/blob/21.3-Omega/xbmc/interfaces/legacy/Dialog.cpp) copies those items, applies the preselected index and returns the selected index in the same order. [GUIDialogSelect.cpp](https://github.com/xbmc/xbmc/blob/21.3-Omega/xbmc/dialogs/GUIDialogSelect.cpp) owns navigation, list controls 3 and 6, Cancel (7) and Back. Tessera adds one fit-to-box panel to `DefaultDialogSelectLayout`, visible only for a marked row in the native details list. Empty rows say **No preview** and remain selectable. The row payload also accepts a color swatch for a later appearance picker.
+Tessera uses one look for choosing artwork, media and canvas styles. Move through choices with Up and Down. The preview follows the focused row. Select chooses the row. Back closes the list and leaves its original value in place.
 
-| Companion modal caller | Visual in phase 1 | Text-only or remaining |
+For canvas editing, Select opens the existing full-canvas preview. Select there saves the change and Back restores the original canvas. Add to Tessera from a native Kodi library has its own final confirmation and revision check. Focus changes never save the layout.
+
+## Dialog audit
+
+| Entry point | Preview | Remaining text choices |
 | --- | --- | --- |
-| `launcher.Services.pick_resource`, called by `editor.appearance` | Installed image pack covers and individual JPG/PNG files; preselect the installed pack and image matching the current value. | Choose image vs. use default, and missing-pack/no-images messages. Install packs from Kodi's repository first. |
-| `launcher.source_choice` via `Services.pick_source` and `open_source` | Source rows with local art when supplied, including movies in smart playlists. | Favourite, add-on/folder and playlist-definition rows may have no art. Open root vs. browse and Play vs. details stay text-only. |
-| `editor.pick_content`, `pick_living` and `add_page` via `canvas_content.choices` | Media sources, local cast portraits where supplied, and named collection rows. | Content type, source category and rotation-interval menus stay text-only. Named sources without dedicated art get the empty preview. |
-| `canvas_content._browse` via `open_item` and `_open_season` | Associated titles for people, sets, genres and studios; TV show and season episodes; album and artist tracks. | Information viewers and unavailable-media messages stay text-only. |
-| `kodi_content.browse` | Recently Added and Continue Watching; the latter retains its resume label. | Playback, details and empty-state messages stay text-only. `open_living` keeps its existing information viewer. |
-| `editor.choose` (other calls), `adding.choose_preview`, `add_to_tessera._choose_subject` | — | Candidates for later phases: page layouts/templates, themes, tile colors, accents, artwork modes and appearance presets, existing-page/destination choices, context-add subjects, and tile shortcut/target choices. |
-| Editor actions, proposals and text input; `adding` and `migration_ui` confirmations | — | Keep verb/action menus, reorder positions, toggles, confirmation/undo and errors as-is. The keyboard still handles actual text entry. |
+| Tile or page appearance → Resource image | Images from installed packs, with a larger view of the focused image. The saved pack and image are preselected when available. | Install and enable packs in Kodi's repository browser. Source, clear, and empty-state actions remain commands. |
+| Tile appearance, tile sizes and shortcut selection | Local cover, fanart or clearlogo when available. Presets use the selected tile's artwork or a color fallback. Tile footprints and stock shortcut glyphs identify tile choices. | An independent foreground-icon override, local file import, and alternate artwork per source remain open. |
+| Page theme, spacing, templates, presets, reorder and duplicate | A 4×4 preview shows the option's footprint, palette and position. The actual page preview retains the real tiles and art. | Naming, removal, wrap, and general canvas commands remain standard Kodi dialogs. |
+| Add to Tessera | Available content and cast artwork, followed by destination diagrams, free space and style samples. Full pages are identified and excluded from the selectable destinations. | Duplicate confirmation, page naming and final save confirmation remain text. |
+| Media, actors, artists, favourites, add-on folders and collection pickers | Metadata and local artwork where Kodi provides it. Unavailable artwork keeps its row and shows the empty preview. | Play, Resume, Media details, missing-content messages, and source policy choices remain commands. |
+| Native Kodi and legacy import | No change to Kodi's native video versions, PVR, game and ordinary settings selectors. | Keyboards, confirmations, Undo and errors remain native. |
 
-Pack discovery keeps the existing installed/enabled JSON-RPC query. Covers use native add-on fanart or icons when they resolve to local assets beneath that add-on, otherwise a bounded sample of its resource VFS. Image choices use the pack VFS and preserve the supported extensions, depth and row caps. Library previews accept local artwork only and do not prefetch. Native skin settings, PVR, video versions/extras, and game selectors keep their existing layouts and behavior.
+Color and accent options show their existing palette. Tessera does not add custom colors or fetch remote images merely to preview them. Kodi's repository workflow handles pack discovery and installation.
 
-Native review should check 720p readability and fit with portrait, square and landscape images; D-pad focus, current-image selection, Back from both pack and image lists; the empty preview; and a regular Kodi details dialog immediately after closing a Tessera picker.
+## Architecture
+
+The companion passes real Kodi list items with labels, local artwork and optional swatch or layout properties to `Dialog.select(useDetails=True)`. The XML preview only appears for a marked row in the native details list. Kodi controls scrolling, selected indices, directional navigation and Back. The art control preserves the source aspect ratio. The canvas previews use the existing 4×4 state and draw lightweight cells without producing screenshots or image files. [Omega Dialog implementation](https://github.com/xbmc/xbmc/blob/21.3-Omega/xbmc/interfaces/legacy/Dialog.cpp) · [Omega selection window](https://github.com/xbmc/xbmc/blob/21.3-Omega/xbmc/dialogs/GUIDialogSelect.cpp)
+
+Pack browsing uses the bounded installed and enabled VFS inventory. Library lists use the existing bounded source queries. Images are requested by Kodi's native controls for visible rows and the focused preview. The chooser adds no polling loop or external metadata dependency.

@@ -56,6 +56,7 @@
 						<aspectratio>keep</aspectratio>
 						<visible>!ListItem.Property(PVR.IsRecordingTimer) + !ListItem.Property(PVR.IsRemindingTimer)</visible>
 					</control>
+					<include>TesseraVisualSelectSwatch</include>
 					<control type="image">
 						<left>27</left>
 						<top>22</top>
@@ -113,6 +114,7 @@
 						<aspectratio>keep</aspectratio>
 						<visible>!ListItem.Property(PVR.IsRecordingTimer) + !ListItem.Property(PVR.IsRemindingTimer)</visible>
 					</control>
+					<include>TesseraVisualSelectSwatch</include>
 					<control type="image">
 						<left>27</left>
 						<top>22</top>
@@ -204,7 +206,7 @@
 			<height>495</height>
 			<visible>Control.IsVisible(6) + String.IsEqual(Container(6).ListItem.Property(Tessera.VisualSelector),1)</visible>
 			<control type="image">
-				<texture border="40">buttons/dialogbutton-nofo.png</texture>
+				<texture colordiffuse="FF1A2228">colors/white.png</texture>
 			</control>
 			<control type="label">
 				<left>12</left>
@@ -334,6 +336,17 @@
 					<param name="index" value="15" />
 				</include>
 			</control>
+		</control>
+	</include>
+	<include name="TesseraVisualSelectSwatch">
+		<control type="image">
+			<left>12</left>
+			<top>14</top>
+			<width>110</width>
+			<height>96</height>
+			<texture>colors/white.png</texture>
+			<colordiffuse>$INFO[ListItem.Property(Tessera.VisualSelector.Color)]</colordiffuse>
+			<visible>String.IsEmpty(ListItem.Art(thumb)) + !String.IsEmpty(ListItem.Property(Tessera.VisualSelector.Color))</visible>
 		</control>
 	</include>
 	<include name="TesseraVisualSelectCell">

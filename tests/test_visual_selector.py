@@ -11,7 +11,7 @@ from xml.etree import ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'script.tessera.layout'))
 from resources.lib.content import Media
-from resources.lib.visual_selector import Preview, Row, select
+from resources.lib.visual_selector import EMPTY_CELL, PROPERTY, Preview, Row, select, select_options
 
 
 class Item:
@@ -85,6 +85,19 @@ class VisualSelectorTests(unittest.TestCase):
         picture = next(control for control in panel.findall('control')
                        if 'Container(6).ListItem.Art(thumb)' in (control.findtext('texture') or ''))
         self.assertEqual(picture.findtext('aspectratio'), 'keep')
+
+    def test_descriptor_sets_only_bounded_grid_properties_and_keeps_back_cancel(self):
+        diagram = ['FF9DECD9', ''] + ['invalid'] * 14
+        visual = {'detail': '15 free cells', 'cells': diagram, 'color': 'FF22313E'}
+        dialog = Mock()
+        dialog.select.return_value = -1
+        self.assertIsNone(select_options(dialog, 'Page', ['Home'], [visual], 0, list_item=Item))
+        item = dialog.select.call_args.args[1][0]
+        self.assertEqual(item.labels, ('Home', '15 free cells'))
+        self.assertEqual(item.properties[PROPERTY + '.Layout'], '1')
+        self.assertEqual([item.properties[f'{PROPERTY}.Cell{i}'] for i in range(16)],
+                         ['FF9DECD9'] + [EMPTY_CELL] * 15)
+        self.assertNotIn(PROPERTY + '.Cell16', item.properties)
 
 
 class VisualSourceTests(unittest.TestCase):

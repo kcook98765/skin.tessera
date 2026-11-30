@@ -51,7 +51,7 @@ def select(dialog, title, rows, *, list_item, preselect=-1):
                 item.setProperty(f'{PROPERTY}.Cell{n}', color if ARGB.fullmatch(color) else EMPTY_CELL)
         entries.append(item)
 
-    options = {'useDetails': True}
+    options: dict[str, bool | int] = {'useDetails': True}
     if type(preselect) is int and 0 <= preselect < len(entries):
         options['preselect'] = preselect
     index = dialog.select(title, entries, **options)
