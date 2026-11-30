@@ -365,15 +365,18 @@ def _artist_row(ref, fresh=False, allow_rename=True):
     bucket = int(monotonic() // CACHE_SECONDS)
     candidates = (_query_title_rows('music-artist', ref['title']) if fresh else
                   _title_rows('music-artist', ref['title'], bucket))
-    match = resolve(ref, candidates)
-    if match is not None or not allow_rename or not ref.get('unique'):
-        return match
+    matches = _matches(ref, candidates)
+    if matches or not allow_rename or not ref.get('unique'):
+        return matches[0] if len(matches) == 1 else None
+    if any(_artist_reference(r) is None for r in candidates):
+        return None
 
     # A renamed artist can't be discovered by the old name. Only accept the
     # MBID alone in a complete catalog; never page through a large library.
     target = ref['unique']['musicbrainzartistid'].lower()
     renamed = []
-    for row in _artist_catalog() if fresh else _cached_artist_catalog(bucket):
+    catalog = _artist_catalog() if fresh else _cached_artist_catalog(bucket)
+    for row in catalog:
         ids = row.get('musicbrainzartistid')
         if not isinstance(ids, list) or not all(isinstance(v, str) for v in ids):
             return None

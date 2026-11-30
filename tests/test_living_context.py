@@ -96,6 +96,7 @@ class LivingContextTests(unittest.TestCase):
                 with self.assertRaises(adding.AddError):
                     self.source.from_listitem(item, 'musicdb://artists/', '')
             rpc.assert_not_called()
+
             item = artist_item()
             item.getMusicInfoTag().getMusicBrainzArtistID.return_value = []
             rpc.return_value = {'artistdetails': ARTIST}
@@ -108,6 +109,15 @@ class LivingContextTests(unittest.TestCase):
             with self.assertRaises(adding.AddError):
                 native.add_context()
             rpc.assert_not_called()
+
+    def test_renamed_artist_mbid_requires_one_match_in_a_complete_bounded_catalog(self):
+        ref = {'kind': 'music-artist', 'title': ARTIST['artist'], 'unique': {'musicbrainzartistid': MBID}}
+        renamed = {**ARTIST, 'artist': 'Ali Ensemble', 'label': 'Ali Ensemble', 'artistid': 72}
+        for rows, total, expected in [([renamed], 1, renamed), ([renamed], 501, None),
+                                      ([renamed, {**renamed, 'artistid': 73}], 2, None)]:
+            responses = [listed('artists', []), listed('artists', rows, total)]
+            with self.subTest(total=total), patch.object(self.content, 'request', side_effect=responses):
+                self.assertEqual(self.content._artist_row(ref, fresh=True), expected)
 
     def test_specials_reference_and_browse_survive_both_ids_changing(self):
         item = season_item()
