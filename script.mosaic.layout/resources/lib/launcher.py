@@ -25,8 +25,10 @@ class Services:
     browse = staticmethod(kodi_content.browse)
     choices = staticmethod(canvas_content.choices)
     describe = staticmethod(canvas_content.describe)
+    refresh_interval = staticmethod(canvas_content.refresh_interval)
     open_item = staticmethod(canvas_content.open_item)
     resources = staticmethod(resource_art.choices)
+    available = staticmethod(resource_art.available)
 
     @staticmethod
     def input(title, default):

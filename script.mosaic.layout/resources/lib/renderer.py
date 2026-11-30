@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 from .layout import BY_KEY
 from .grid import SIZE
 
@@ -12,6 +14,7 @@ EDIT, REDUCE, RESIZE, TILE_MENU, CANVAS_MENU, UNDO, PROXY = range(210, 217)
 TOOLS = (EDIT, RESIZE, TILE_MENU, CANVAS_MENU, UNDO, REDUCE)
 X, Y, W, H, DX, DY = 96, 222, 417, 158, 437, 174
 TRAVEL = 0.180
+PAGE_TRAVEL = 0.250
 
 
 def rect(tile):
@@ -19,18 +22,20 @@ def rect(tile):
 
 
 class Flight:
-    def __init__(self, start, end, now):
+    def __init__(self, start, end, now, duration=TRAVEL):
         self.start, self.end, self.since = start, end, now
+        self.duration = duration
 
     def sample(self, now):
-        t = min(1.0, max(0.0, (now - self.since) / TRAVEL))
+        t = min(1.0, max(0.0, (now - self.since) / self.duration))
         ease = t * t * (3.0 - 2.0 * t)
         return tuple(a + (b - a) * ease for a, b in zip(self.start, self.end))
 
 
 class TileScene:
-    def __init__(self, window, media):
+    def __init__(self, window, media, available):
         self.window, self.media = window, media
+        self.available = lru_cache(maxsize=64)(available)
         self.controls = {}
         self.properties = {}
         self.geometry = {}
@@ -64,7 +69,11 @@ class TileScene:
                 c.setHeight(h)
             self.geometry[id_] = box
 
-    def face(self, id_, prefix, tile, page, view, rows, empty):
+    def pack(self, style):
+        uri = style.get('pack')
+        return uri if uri and self.available(uri) else ''
+
+    def face(self, id_, prefix, tile, page, view, rows, empty, editing):
         _, _, w, h = rect(tile)
         wide_widget = tile.width > 1 and empty is not None
         first = rows[0] if rows and wide_widget else None
@@ -85,12 +94,18 @@ class TileScene:
         mode = style.get('art', 'auto')
         if mode == 'none':
             art = ''
-        photo = style.get('pack') or ((getattr(view, 'fanart', '') or art) if mode == 'fanart' else '')
+        elif mode == 'clearlogo':
+            art = getattr(view, 'clearlogo', '') or art
+        photo = self.pack(style) or ((getattr(view, 'fanart', '') or art) if mode == 'fanart' else '')
         if mode == 'fanart':
             art = ''
         content = spec.get('content', {})
         theme = style.get('theme', content.get('theme', 'navy'))
-        self.prop(prefix+'.Base', self.texture('card', theme))
+        base_texture = self.texture('card', theme)
+        if content.get('kind') == 'spacer':
+            title = 'Spacer' if editing else ''
+            base_texture, photo = (base_texture if editing else ''), ''
+        self.prop(prefix+'.Base', base_texture)
         self.prop(prefix+'.Photo', photo or '')
         icon = str(self.media / ('mosaic-' + tile.key + '.png')) if catalog and mode != 'none' else ''
         self.prop(prefix+'.Icon', art or icon)
@@ -130,12 +145,14 @@ class TileScene:
     def texture(self, layer, theme):
         return str(self.media / ('mosaic-'+layer+('' if theme == 'navy' else '-'+theme)+'.png'))
 
-    def sync(self, page, front, views, widgets, empty_messages, now, slide=1):
+    def sync(self, page, front, views, widgets, empty_messages, now, slide=1, editing=False):
         state = page.grid
         changed = self.page_id is not None and self.page_id != page.id
         self.page_id = page.id
+        if changed:
+            self.available.cache_clear()
         self.prop('Background', self.texture('back', page.background.get('theme', 'navy')))
-        self.prop('Backdrop', page.background.get('pack', ''))
+        self.prop('Backdrop', self.pack(page.background))
         if changed:
             self.slots.clear()
             self.flights.clear()
@@ -161,12 +178,12 @@ class TileScene:
             x, y, w, h = rect(tile)
             end = (x, y)
             self.box(FIRST+i, x, y, w, h)
-            self.face(FACE+i, prefix, tile, page, views.get(key), widgets.get(key), empty_messages.get(key))
+            self.face(FACE+i, prefix, tile, page, views.get(key), widgets.get(key), empty_messages.get(key), editing)
             flight = self.flights.get(key)
             if changed and not state.reduced_motion:
                 start = (x + slide * 1920, y)
                 self.position(key, start)
-                self.flights[key] = Flight(start, end, now)
+                self.flights[key] = Flight(start, end, now, PAGE_TRAVEL)
             elif state.reduced_motion or key not in self.rendered:
                 self.flights.pop(key, None)
                 self.position(key, end)
@@ -179,7 +196,7 @@ class TileScene:
                     self.position(key, end)
             self.prop(prefix+'.Present', '1')
         if front is not None:
-            self.face(FRONT, 'Front', state.tile(front), page, views.get(front), widgets.get(front), empty_messages.get(front))
+            self.face(FRONT, 'Front', state.tile(front), page, views.get(front), widgets.get(front), empty_messages.get(front), editing)
             if front != self.front:
                 self.control(FRONT).setPosition(*self.rendered[front])
         self.front = front
@@ -187,7 +204,7 @@ class TileScene:
 
     def frame(self, now):
         for key, flight in tuple(self.flights.items()):
-            if now >= flight.since + TRAVEL:
+            if now >= flight.since + flight.duration:
                 self.position(key, flight.end)
                 del self.flights[key]
             else:

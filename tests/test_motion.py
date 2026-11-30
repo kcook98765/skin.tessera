@@ -63,6 +63,8 @@ class MotionTests(unittest.TestCase):
         self.services.empty = {'recently-added': 'New movies appear here.', 'continue-watching': 'Nothing in progress.'}
         self.services.items.return_value = ()
         self.services.unavailable.return_value = ''
+        self.services.refresh_interval.return_value = 0
+        self.services.available.return_value = True
         clock = patch.object(editor, 'monotonic', return_value=0.0)
         self.clock = clock.start()
         self.addCleanup(clock.stop)
@@ -108,7 +110,7 @@ class MotionTests(unittest.TestCase):
         self.remote('right')
         self.assertEqual((ui.key, self.window.props['Mosaic.PageNumber']), ('games', 'Page 2 of 4'))
         self.assertEqual(self.window.controls[r.FRONT].xy, (r.X+1920, r.Y+3*r.DY))
-        ui.scene.frame(r.TRAVEL/2)
+        ui.scene.frame(r.PAGE_TRAVEL/2)
         self.assertEqual(self.window.controls[r.FRONT].xy[0], r.X+960)
         self.remote('up', 'right')
         self.assertEqual((self.window.focus, ui.grid.page.id), (r.PROXY, ids[1]))
@@ -217,6 +219,69 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(self.store.load()[0].page.specs[key],
                          {'action': 'resume', 'content': ref, 'appearance': {'pack': uri}})
         self.assertNotIn(b'image://', self.store.path.read_bytes())
+
+    def test_provider_interval_is_per_visible_tile_including_preview_and_cancel(self):
+        def view(ref):
+            label = ref['kind']+' '+str(self.clock.return_value)
+            return SimpleNamespace(title=label, section='', art='', detail='')
+        self.services.describe.side_effect = view
+        self.services.refresh_interval.side_effect = lambda ref: {'clock': 15, 'library-stats': 60}[ref['kind']]
+        ui = self.start(GridState(()))
+        self.remote('select')
+        self.toolbar(r.TILE_MENU, 'Add content tile', 'Library statistics')
+        self.remote('select')
+        self.services.input.return_value = 'Preview'
+        self.toolbar(r.CANVAS_MENU, 'Add page', 'Clock, music and pictures')
+        self.assertCountEqual([c.args[0]['kind'] for c in self.services.describe.call_args_list], ['library-stats', 'clock'])
+        for t in [1, 14, 15, 16, 30]:
+            self.clock.return_value = t
+            ui.tick(t)
+        self.assertEqual(self.services.describe.call_count, 4)
+        self.assertEqual(self.window.props['Mosaic.Face0.Title'], 'clock 30')
+        self.remote('back')
+        self.assertEqual(ui.grid.page.id, 'home')
+        self.services.describe.reset_mock()
+        for t in [45, 60, 89, 90, 91]:
+            self.clock.return_value = t
+            ui.tick(t)
+        self.services.describe.assert_called_once_with({'kind': 'library-stats'})
+        self.assertEqual(self.window.props['Mosaic.Front.Title'], 'library-stats 90')
+
+    def test_unavailable_pack_falls_back_without_persisting_or_probing_each_draw(self):
+        uri = 'resource://resource.images.canvas/missing.png'
+        ref = {'kind': 'album', 'title': 'One', 'artist': 'Trio'}
+        key = instance_id()
+        spec = {'content': ref, 'action': 'browse', 'appearance': {'art': 'fanart', 'pack': uri}}
+        page = Page('home', 'Albums', GridState((Tile(key, 0, 0),)), {key: spec}, {'theme': 'teal', 'pack': uri})
+        CanvasStore(self.profile).save(Book((page,), page.id))
+        self.services.describe.return_value = SimpleNamespace(title='One', section='ALBUM', detail='',
+                art='image://cover', fanart='image://wide', clearlogo='image://logo')
+        self.services.available.return_value = False
+        ui = self.start()
+        saved = self.store.path.read_bytes()
+        self.assertTrue(self.window.props['Mosaic.Background'].endswith('mosaic-back-teal.png'))
+        self.assertEqual(self.window.props['Mosaic.Backdrop'], '')
+        self.assertEqual(self.window.props['Mosaic.Front.Photo'], 'image://wide')
+        self.toolbar(r.EDIT)
+        for mode, art in [('clearlogo', 'image://logo'), ('native', 'image://cover')]:
+            self.toolbar(r.TILE_MENU, 'Change appearance', 'One', 'Artwork mode', mode)
+            self.assertEqual(self.window.props['Mosaic.Front.Icon'], art)
+            self.assertEqual(self.window.props['Mosaic.Front.Photo'], '')
+            self.remote('back')
+        self.assertEqual(self.store.path.read_bytes(), saved)
+        self.assertEqual(ui.grid.page.background['pack'], uri)
+        self.services.available.assert_called_once_with(uri)
+
+    def test_spacer_is_editable_but_has_no_visible_face_or_action_on_home(self):
+        self.services.describe.return_value = SimpleNamespace(title='', section='', detail='', art='')
+        self.start(GridState(()))
+        self.remote('select')
+        self.toolbar(r.TILE_MENU, 'Add content tile', 'Spacer')
+        self.assertEqual(self.window.props['Mosaic.Front.Title'], 'Spacer')
+        self.remote('select', 'back')
+        self.assertEqual(self.window.focus, r.PROXY)
+        self.assertEqual(self.window.props['Mosaic.Face0.Base'], '')
+        self.services.choices.assert_not_called()
 
     def test_two_swaps_rebase_and_cancel_in_flight(self):
         ui = self.start(DEFAULT_STATE)

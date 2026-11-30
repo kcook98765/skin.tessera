@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<addon id="script.mosaic.layout" name="Mosaic Home" version="0.3.0" provider-name="Mosaic">
+<addon id="script.mosaic.layout" name="Mosaic Home" version="0.3.1" provider-name="Mosaic">
     <requires>
         <import addon="xbmc.python" version="3.0.1" />
     </requires>

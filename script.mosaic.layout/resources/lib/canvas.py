@@ -74,7 +74,7 @@ class Canvas:
         self.saved = self.book = book
         self.pending = False
         self.held = None
-        self.history = deque(maxlen=32)
+        self.history: deque[Book] = deque(maxlen=32)
 
     @property
     def page(self):
@@ -143,15 +143,17 @@ class Canvas:
 
     def move(self, direction):
         g = Grid(self.preview)
-        if not g.pickup(self.held):
+        if self.held is None or not g.pickup(self.held):
             return EditResult(False, 'Choose a tile first.')
         result = g.move(direction)
         if result:
             return self.update_page(grid=g.preview)
-        dest = self.book.neighbour(direction) if direction in ('left', 'right') else None
+        tile = self.preview.tile(self.held)
+        at_edge = (direction == 'left' and tile.x == 0 or
+                   direction == 'right' and tile.x + tile.width == SIZE)
+        dest = self.book.neighbour(direction) if at_edge else None
         if dest is None:
             return result
-        tile = self.preview.tile(self.held)
         if dest.grid.tile(tile.key):
             return EditResult(False, 'This tile is already on the next page.')
         # Search only the entry edge. Never move or squeeze a destination tile.

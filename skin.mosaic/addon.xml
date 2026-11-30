@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<addon id="skin.mosaic" version="0.3.0" name="Mosaic" provider-name="Mosaic contributors">
+<addon id="skin.mosaic" version="0.3.1" name="Mosaic" provider-name="Mosaic contributors">
     <requires>
         <import addon="xbmc.gui" version="5.17.0"/>
-        <import addon="script.mosaic.layout" version="0.3.0"/>
+        <import addon="script.mosaic.layout" version="0.3.1"/>
     </requires>
     <extension point="xbmc.gui.skin" debugging="false">
         <res width="1920" height="1080" aspect="16:9" default="true" folder="xml"/>

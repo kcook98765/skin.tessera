@@ -9,7 +9,7 @@ import xbmcvfs
 
 from .kodi_content import request
 
-PACK = re.compile(r"resource\.images\.[a-z0-9.]+")
+PACK = re.compile(r"resource\.images\.[a-z0-9]+(?:[._-][a-z0-9]+)*")
 PART = re.compile(r"[a-zA-Z0-9_ .()~-]{1,96}")
 EXTENSIONS = {".jpg", ".png"}
 MAX_CHOICES = 160

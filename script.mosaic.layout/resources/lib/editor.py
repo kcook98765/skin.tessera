@@ -5,7 +5,7 @@ import json
 from time import monotonic
 
 from .canvas import MAX_PAGES, THEMES, Canvas, instance_id
-from .canvasstore import reference, text, pack_path
+from .canvasstore import ART_MODES, DYNAMIC, NAMED, reference, text, pack_path
 from .grid import FOOTPRINTS
 from .layout import BY_KEY
 from .presets import PRESETS
@@ -13,17 +13,26 @@ from .renderer import (CANVAS_MENU, EDIT, FIRST, KEYS, PROXY, REDUCE, RESIZE, TI
                        TOOLS, UNDO, TileScene)
 
 KINDS = (('Movie', 'movie'), ('TV show', 'tvshow'), ('Episode', 'episode'), ('Actor', 'actor'),
-         ('Director', 'director'), ('Clock', 'clock'), ('Heading', 'heading'), ('Color', 'color'))
+         ('Director', 'director'), ('Clock', 'clock'), ('Heading', 'heading'), ('Color', 'color'),
+         ('Album', 'album'), ('Song', 'song'), ('Music video', 'musicvideo'), ('Recording', 'recording'),
+         ('Writer', 'writer'), ('Music artist', 'music-artist'), ('Movie set', 'set'), ('Genre', 'genre'),
+         ('Studio', 'studio'), ('Date', 'date'), ('Library statistics', 'library-stats'),
+         ('Now playing', 'now-playing'), ('Random movie', 'random-movie'), ('Random TV show', 'random-show'),
+         ('Weather', 'weather'), ('Next episode', 'next-episode'), ('Spacer', 'spacer'))
 
 
 def actions(kind):
-    if kind in ('movie', 'episode'):
+    if kind in ('movie', 'episode', 'song', 'recording', 'musicvideo'):
         return ('info', 'play', 'resume', 'none')
-    if kind == 'tvshow':
+    if kind == 'album':
+        return ('browse', 'play', 'resume', 'info', 'none')
+    if kind in ('tvshow', 'music-artist'):
         return ('browse', 'info', 'none')
-    if kind in ('actor', 'director', 'shortcut'):
+    if kind in NAMED or kind == 'shortcut':
         return ('browse', 'none')
-    return ('none', 'info') if kind == 'clock' else ('none',)
+    if kind in DYNAMIC:
+        return ('none', 'info') if kind in ('clock', 'date') else ('info', 'none')
+    return ('none',)
 
 
 class Launcher:
@@ -39,7 +48,9 @@ class Launcher:
         self.target = self.scene = self.native_focus = None
         self.widgets, self.views, self.view_refs = {}, {}, {}
         self.owns_window = lambda: True
-        self.focus_check = self.clock_check = 0.0
+        self.focus_check = 0.0
+        self.deadlines = {}
+        self.next_poll = float('inf')
         self.slide = 1
 
     def session(self):
@@ -61,34 +72,43 @@ class Launcher:
         self.grid.saved = self.grid.book = replace(book, pages=pages, active=active)
         self.key = self.grid.page.focus
 
-    def refresh(self, force=False):
+    def refresh(self, force=False, now=None):
         page = self.grid.page
+        now = monotonic() if now is None else now
+        changed = False
+        dynamic = {}
         for tile in page.grid.tiles:
             key = tile.key
             if key in self.services.empty and (force or key not in self.widgets):
                 self.widgets[key] = self.services.items(key)
             elif key not in BY_KEY:
                 ref = page.specs[key]['content']
-                if force or self.view_refs.get(key) != ref:
-                    self.views[key] = self.services.describe(ref)
+                if (self.view_refs.get(key) != ref or now >= self.deadlines.get(key, float('inf'))
+                        or force and key not in self.deadlines):
+                    interval = self.services.refresh_interval(ref)
+                    kind = ref['kind']
+                    if interval:
+                        if kind not in dynamic:
+                            dynamic[kind] = self.services.describe(ref)
+                        view = dynamic[kind]
+                        self.deadlines[key] = now + interval
+                    else:
+                        view = self.services.describe(ref)
+                        self.deadlines.pop(key, None)
+                    changed |= view != self.views.get(key)
+                    self.views[key] = view
                     self.view_refs[key] = ref
         # Bound the cache even over a long add/remove session.
         for key in tuple(self.views):
             if key not in page.specs:
                 del self.views[key], self.view_refs[key]
+                self.deadlines.pop(key, None)
+        self.next_poll = min(self.deadlines.values(), default=float('inf'))
+        return changed
 
     def tick(self, now):
-        if now >= self.clock_check:
-            self.clock_check = now + 1.0
-            changed = False
-            for key, ref in self.view_refs.items():
-                if ref['kind'] == 'clock':
-                    view = self.services.describe(ref)
-                    if view != self.views[key]:
-                        self.views[key] = view
-                        changed = True
-            if changed:
-                self.draw()
+        if now >= self.next_poll and self.refresh(now=now):
+            self.draw()
 
     def label(self, key):
         return BY_KEY[key].label if key in BY_KEY else self.views[key].title or self.view_refs[key]['kind'].title()
@@ -104,7 +124,7 @@ class Launcher:
             self.key = page.focus if nav.tile(page.focus) else next((t.key for t in nav.tiles), None)
         grid.remember(self.key)
         front = self.key if self.bar is None else None
-        scene.sync(page, front, self.views, self.widgets, self.services.empty, monotonic(), self.slide)
+        scene.sync(page, front, self.views, self.widgets, self.services.empty, monotonic(), self.slide, self.editing)
         if grid.held:
             mode, hint = 'MOVE  /  ' + self.label(grid.held), 'Arrows move.   Select to place.   Back to cancel.'
         elif self.proposal:
@@ -200,6 +220,7 @@ class Launcher:
         style = dict(old)
         if i == 2:
             return {}
+        choices: tuple[str, ...]
         if i == 0:
             choices, key = THEMES, 'theme'
         elif i == 1:
@@ -210,7 +231,7 @@ class Launcher:
             style['pack'] = resources[item][1]
             return style
         elif i == 3:
-            choices, key = ('auto', 'none', 'fanart', 'cover'), 'art'
+            choices, key = ART_MODES, 'art'
         else:
             item = self.choose('Show section and details', ['Show', 'Hide'], int(not old.get('metadata', True)))
             if item is None:
@@ -236,7 +257,7 @@ class Launcher:
             if not value:
                 return None
             ref = {'kind': kind, 'text': value}
-        elif kind == 'clock':
+        elif kind in DYNAMIC or kind == 'spacer':
             ref = {'kind': kind}
         elif kind == 'color':
             selected = self.choose('Tile color', THEMES)
@@ -410,7 +431,7 @@ class Launcher:
 
     def handle(self, event, value=None):
         if event == 'init':
-            self.scene = TileScene(self.window, self.media)
+            self.scene = TileScene(self.window, self.media, self.services.available)
             self.native_focus = None
             self.refresh(force=True)
         elif self.scene is None:

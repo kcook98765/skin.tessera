@@ -43,7 +43,7 @@ CATALOG = {
     "tvshow": Kind("VideoLibrary.GetTVShows", "tvshows", "tvshowid",
                    VIDEO + ("year", "episode", "watchedepisodes", "genre", "studio", "cast")),
     "episode": Kind("VideoLibrary.GetEpisodes", "episodes", "episodeid",
-                    VIDEO + ("showtitle", "season", "episode", "resume", "director", "writer")),
+                    VIDEO + ("showtitle", "season", "episode", "resume", "director", "writer", "cast", "lastplayed")),
     "musicvideo": Kind("VideoLibrary.GetMusicVideos", "musicvideos", "musicvideoid",
                       VIDEO + ("year", "resume", "artist")),
     "album": Kind("AudioLibrary.GetAlbums", "albums", "albumid", AUDIO + ("musicbrainzalbumid",)),
@@ -53,6 +53,9 @@ CATALOG = {
     "recording": Kind("PVR.GetRecordings", "recordings", "recordingid",
                       ("title", "art", "plot", "resume", "starttime", "channel")),
 }
+VIDEO_IDS = {"imdb", "tmdb", "tvdb", "themoviedb", "thetvdb", "mosaic"}
+MUSIC_IDS = {"album": "musicbrainzalbumid", "song": "musicbrainztrackid",
+             "music-artist": "musicbrainzartistid"}
 PEOPLE = {"actor": "cast", "director": "director", "writer": "writer"}
 COLLECTIONS = {"genre": "genre", "studio": "studio", "set": "set"}
 PLAYABLE = {"movie", "episode", "song", "album", "musicvideo", "recording"}
@@ -119,6 +122,8 @@ def _unique(row):
 def _reference(kind, row):
     ref: dict = {"kind": kind, "title": _title(row)}
     for key in ("year", "season", "episode"):
+        if key != "year" and kind != "episode":
+            continue
         value = _integer(row.get(key))
         if value is not None:
             ref[key] = value
@@ -127,7 +132,8 @@ def _reference(kind, row):
         cleaned = text(value)
         if cleaned:
             ref[key] = cleaned
-    identifiers = _unique(row)
+    allowed_ids = {MUSIC_IDS[kind]} if kind in MUSIC_IDS else VIDEO_IDS
+    identifiers = {key: value for key, value in _unique(row).items() if key in allowed_ids}
     if identifiers:
         ref["unique"] = identifiers
     return ref
@@ -155,7 +161,8 @@ def resolve(reference, rows):
         return all(_match_name(candidate.get(key), value) if isinstance(value, str)
                    else candidate.get(key) == value
                    for key, value in reference.items()
-                   if key in {"year", "season", "episode", "show", "artist", "album", "date"})
+                   if key in {"year", "season", "episode", "show", "artist", "album", "date"}
+                   and (key != "episode" or kind != "tvshow"))
     matched = [row for row in rows if matches(row)]
     return matched[0] if len(matched) == 1 else None
 
@@ -261,14 +268,32 @@ def _dynamic(kind):
     if kind == "now-playing":
         return View("Now Playing", "PLAYER", text(xbmc.getInfoLabel("Player.Title")) or "Nothing is playing.")
     if kind == "next-episode":
-        rows = sorted(_rows("episode"), key=lambda row: (_integer(row.get("season")) or 0,
-                                                       _integer(row.get("episode")) or 0))
-        watched = {row.get("showtitle") for row in rows if row.get("playcount")}
-        next_item = next((row for row in rows if row.get("showtitle") in watched and not row.get("playcount")), None)
-        return _view("episode", next_item)._replace(section="NEXT EPISODE") if next_item else View("Next Episode", "LIBRARY", "No in-progress series.")
+        next_item = _next_episode(_rows("episode"))
+        if next_item is not None:
+            return _view("episode", next_item)._replace(section="NEXT EPISODE")
+        return View("Next Episode", "LIBRARY", "No in-progress series.")
     media = "movie" if kind == "random-movie" else "tvshow"
     selected = _random_item(media, int(monotonic() // 60))
     return _view(media, selected)._replace(section="FROM YOUR LIBRARY") if selected else View("Library pick", "LIBRARY", "The library is empty.")
+
+
+def _next_episode(rows):
+    def position(row):
+        return _integer(row.get("season")) or 0, _integer(row.get("episode")) or 0
+
+    candidates = sorted((row for row in rows if row.get("showtitle") and row.get("playcount")),
+                        key=lambda row: (text(row.get("lastplayed")), position(row)), reverse=True)
+    visited = set()
+    for watched in candidates:
+        show = text(watched.get("showtitle"))
+        if show in visited:
+            continue
+        visited.add(show)
+        next_item = min((row for row in rows if row.get("showtitle") == show and not row.get("playcount")
+                         and position(row) > position(watched)), key=position, default=None)
+        if next_item is not None:
+            return next_item
+    return None
 
 
 def describe(reference):

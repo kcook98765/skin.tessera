@@ -35,6 +35,21 @@ class CanvasContentTests(unittest.TestCase):
         self.assertEqual(art.detail, '')
         self.assertEqual(art.fanart, '')
 
+    def test_series_reference_does_not_depend_on_episode_count(self):
+        show = {'title': 'Example', 'year': 2024, 'episode': 3,
+                'uniqueid': {'unknown-private-provider': 'private-ref'}}
+        ref = self.content._reference('tvshow', show)
+        self.assertEqual(ref, {'kind': 'tvshow', 'title': 'Example', 'year': 2024})
+        legacy_ref = {**ref, 'episode': 3}
+        updated = {**show, 'episode': 5}
+        self.assertIs(self.content.resolve(legacy_ref, [updated]), updated)
+
+    def test_next_episode_is_later_than_last_viewed_episode(self):
+        rows = [{'title': 'Earlier', 'showtitle': 'Example', 'season': 1, 'episode': 1},
+                {'title': 'Last', 'showtitle': 'Example', 'season': 1, 'episode': 2, 'playcount': 1},
+                {'title': 'Next', 'showtitle': 'Example', 'season': 1, 'episode': 3}]
+        self.assertIs(self.content._next_episode(rows), rows[2])
+
     def test_playback_uses_current_native_id_and_requested_resume(self):
         ref = {'kind': 'movie', 'title': 'Example', 'year': 2024}
         row = {'title': 'Example', 'year': 2024, 'movieid': 700}

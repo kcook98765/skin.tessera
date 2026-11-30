@@ -14,7 +14,17 @@ from .layout import BY_KEY
 from .presets import FACTORY
 
 MAX_BYTES = 512 * 1024
-MEDIA = ('movie', 'tvshow', 'episode')
+MEDIA_FIELDS = {
+    'movie': ('year',), 'tvshow': ('year', 'episode'), 'episode': ('show', 'season', 'episode', 'year'),
+    'musicvideo': ('year', 'artist'), 'album': ('artist', 'year'), 'song': ('artist', 'album', 'year'),
+    'music-artist': (), 'recording': ('date',),
+}
+VIDEO_IDS = ('imdb', 'tmdb', 'tvdb', 'themoviedb', 'thetvdb', 'mosaic')
+IDENTIFIERS = {'album': ('musicbrainzalbumid',), 'song': ('musicbrainztrackid',),
+               'music-artist': ('musicbrainzartistid',), 'recording': ()}
+NAMED = ('actor', 'director', 'writer', 'set', 'genre', 'studio')
+DYNAMIC = ('clock', 'date', 'library-stats', 'now-playing', 'random-movie', 'random-show', 'weather', 'next-episode')
+ART_MODES = ('auto', 'none', 'fanart', 'cover', 'native', 'clearlogo')
 
 
 def require(condition, message):
@@ -45,7 +55,7 @@ def pack_path(value):
 def appearance(a, background=False):
     require(fields(a, (), ('theme', 'pack') if background else ('theme', 'art', 'pack', 'metadata')),
             'Unexpected appearance fields.')
-    require(a.get('theme', 'navy') in THEMES and a.get('art', 'auto') in ('auto', 'none', 'cover', 'fanart')
+    require(a.get('theme', 'navy') in THEMES and a.get('art', 'auto') in ART_MODES
             and type(a.get('metadata', True)) is bool, 'Invalid tile appearance.')
     require('pack' not in a or pack_path(a['pack']), 'Invalid image resource.')
 
@@ -53,24 +63,25 @@ def appearance(a, background=False):
 def reference(ref):
     require(type(ref) is dict, 'Expected a content reference.')
     kind = ref.get('kind')
-    if kind in MEDIA:
-        require(fields(ref, ('kind', 'title'), ('unique', 'year', 'show', 'season', 'episode'))
+    require(type(kind) is str, 'Expected a content kind.')
+    if kind in MEDIA_FIELDS:
+        require(fields(ref, ('kind', 'title'), ('unique', *MEDIA_FIELDS[kind]))
                 and text(ref['title'], 256), 'Invalid media reference.')
         unique = ref.get('unique', {})
         require(type(unique) is dict and len(unique) <= 12 and all(
-            re.fullmatch(r'[A-Za-z0-9_.-]{1,24}', k) and type(v) is str and re.fullmatch(r'[A-Za-z0-9_.-]{1,96}', v)
+            k in IDENTIFIERS.get(kind, VIDEO_IDS) and type(v) is str and re.fullmatch(r'[A-Za-z0-9_.-]{1,96}', v)
             for k, v in unique.items()),
             'Invalid media identifier.')
         require(integer(ref.get('year', 0), 0, 9999), 'Invalid media year.')
         for field in ('season', 'episode'):
-            require(field not in ref or (kind == 'episode' or kind == 'tvshow' and field == 'episode')
-                    and integer(ref[field], 0, 100000), 'Invalid episode number.')
-        require('show' not in ref or kind == 'episode' and text(ref['show'], 256), 'Invalid series name.')
-    elif kind in ('actor', 'director', 'heading'):
+            require(field not in ref or integer(ref[field], 0, 100000), 'Invalid episode number.')
+        for field in ('show', 'artist', 'album', 'date'):
+            require(field not in ref or text(ref[field], 32 if field == 'date' else 256), 'Invalid media metadata.')
+    elif kind in NAMED or kind == 'heading':
         key = 'text' if kind == 'heading' else 'name'
         require(fields(ref, ('kind', key)) and text(ref[key], 256), 'Invalid title or person.')
-    elif kind == 'clock':
-        require(fields(ref, ('kind',)), 'Unexpected clock fields.')
+    elif kind in DYNAMIC or kind == 'spacer':
+        require(fields(ref, ('kind',)), 'Unexpected tile content fields.')
     elif kind == 'color':
         require(fields(ref, ('kind',), ('theme',)) and ref.get('theme', 'navy') in THEMES, 'Invalid color.')
     else:
@@ -95,7 +106,8 @@ def decode(data):
             integer(doc['version'], 3, 3) and type(doc['wrap']) is bool, 'Unknown canvas format.')
     require(type(doc['pages']) is list and 1 <= len(doc['pages']) <= MAX_PAGES, 'Invalid page count.')
     pages = []
-    ids, instances = set(), set()
+    ids: set[str] = set()
+    instances: set[str] = set()
     for p in doc['pages']:
         require(fields(p, ('id', 'name', 'tiles', 'specs', 'background', 'defaults', 'focus')), 'Invalid page fields.')
         pid = p['id']

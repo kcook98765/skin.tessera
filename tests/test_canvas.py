@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 ADDON = Path(__file__).resolve().parents[1] / 'script.mosaic.layout'
 sys.path.insert(0, str(ADDON))
 from resources.lib.canvas import MAX_PAGES, Book, Canvas, Page, instance_id
-from resources.lib.canvasstore import MAX_BYTES, CanvasStore, decode, encode
+from resources.lib.canvasstore import MAX_BYTES, CanvasStore, decode, encode, reference
 from resources.lib.grid import GridState, Tile
 from resources.lib.gridstore import GridStore
 from resources.lib.layout import DEFAULT_ORDER
@@ -34,11 +34,20 @@ class CanvasTests(unittest.TestCase):
         self.assertFalse(g.move('right'))
         self.assertIs(g.book, preview)
 
-    def test_transfer_after_incompatible_swap_reserves_a_free_edge_rectangle(self):
+    def test_interior_collision_never_transfers_even_with_free_neighbour(self):
+        for direction, x in [('left', 0), ('right', 3)]:
+            a = Page('home', 'First', GridState((Tile('movies', 1, 1, 2, 2),
+                     Tile('music', x, 1), Tile('games', x, 2))))
+            c = Canvas(Book((a, Page(SECOND, 'Empty', GridState(()))), a.id, wrap=True))
+            c.pickup('movies')
+            before = c.book
+            self.assertFalse(c.move(direction))
+            self.assertIs(c.book, before)
+            self.assertEqual(c.held, 'movies')
+
+    def test_transfer_from_actual_boundary_reserves_a_free_edge_rectangle(self):
         key = instance_id()
-        # At (1,1), still one cell short of the page boundary. Two neighbours
-        # prevent an on-page move. Destination's first edge cell is occupied.
-        a = Page('home', 'First', GridState((Tile(key, 1, 1, 2, 2), Tile('music', 3, 1), Tile('games', 3, 2))),
+        a = Page('home', 'First', GridState((Tile(key, 2, 1, 2, 2), Tile('music', 1, 1), Tile('games', 1, 2))),
                  {key: MOVIE}, focus=key)
         b = Page(SECOND, 'Second', GridState((Tile('movies', 0, 1),)), focus='movies')
         original = Book((a, b), a.id)
@@ -94,6 +103,29 @@ class CanvasTests(unittest.TestCase):
 
 
 class CanvasStoreTests(unittest.TestCase):
+    def test_typed_media_identities_round_trip_without_widening_legacy_fields(self):
+        examples = [
+            {'kind': 'song', 'title': 'Single', 'album': 'Record', 'artist': 'Trio', 'year': 2020,
+             'unique': {'musicbrainztrackid': 'track-1'}},
+            {'kind': 'album', 'title': 'Record', 'unique': {'musicbrainzalbumid': 'album-1'}},
+            {'kind': 'music-artist', 'title': 'Trio', 'unique': {'musicbrainzartistid': 'artist-1'}},
+            {'kind': 'musicvideo', 'title': 'Live', 'year': 2021, 'artist': 'Trio'},
+            {'kind': 'recording', 'title': 'Concert', 'date': '2024-11-12 13:12:11'},
+        ]
+        for ref in examples:
+            key = instance_id()
+            p = Page('home', 'Media', GridState((Tile(key, 0, 0),)), {key: dict(MOVIE, content=ref)})
+            self.assertEqual(decode(encode(Book((p,), p.id))).page.specs[key]['content'], ref)
+        bad = [dict(examples[0], album=3), dict(examples[1], unique={'musicbrainztrackid': 'wrong-type'}),
+               dict(examples[4], date='x'*33), dict(examples[2], title=''),
+               {'kind': 'tvshow', 'title': 'Series', 'season': 3}, {'kind': 'movie', 'title': 'Film', 'artist': 'A'},
+               {'kind': 'movie', 'title': 'Film', 'unique': {'extension': 'abc'}},
+               {'kind': 'genre', 'name': ['Drama']}, {'kind': 'date', 'text': 'command'},
+               {'kind': 'spacer', 'path': 'anything'}]
+        for ref in bad + [{'kind': v} for v in (None, 0, [], {})]:
+            with self.subTest(ref=ref), self.assertRaises(ValueError):
+                reference(ref)
+
     def setUp(self):
         temp = TemporaryDirectory(dir=Path(__file__).parent)
         self.addCleanup(temp.cleanup)
