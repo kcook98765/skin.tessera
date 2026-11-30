@@ -527,7 +527,7 @@ def choices(kind):
         return entries
     if kind in PEOPLE or kind in COLLECTIONS:
         field = PEOPLE.get(kind) or COLLECTIONS[kind]
-        names = {}
+        names: dict[str, visual_selector.Row] = {}
         for source in ("movie", "tvshow", "episode"):
             for row in _rows(source):
                 for name, portrait in _named(row, field):

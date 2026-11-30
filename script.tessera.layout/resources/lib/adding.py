@@ -143,7 +143,8 @@ def _destination_previews(book, occupancy, labels):
     def detail(*parts):
         return ' · '.join(filter(None, (*parts, summary)))
 
-    visual_labels, previews = [], []
+    visual_labels: list[str] = []
+    previews: list[dict] = []
     selected = -1
     for page, free in occupancy:
         if not free:

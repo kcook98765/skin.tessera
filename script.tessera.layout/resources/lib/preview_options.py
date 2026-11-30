@@ -129,10 +129,20 @@ def space_detail(free):
 
 def page_preview(page, detail=''):
     tiles = page.grid.tiles
+    colors: dict[str, int] = {}
+    rectangles = []
+    for tile in tiles:
+        color = THEME_COLORS[tile_style(page, tile.key)['theme']]
+        # Vary adjacent tiles within their palette. Every cell of a tile uses
+        # the same tone, so a larger footprint reads as one group.
+        count = colors.get(color, 0)
+        colors[color] = count + 1
+        offset = (0, 32, 56, 16, 44, 70)[count % 6]
+        sample = 'FF' + ''.join(f'{min(255, int(color[i:i+2], 16)+offset):02X}' for i in (2, 4, 6))
+        rectangles.append((tile.x, tile.y, tile.width, tile.height, sample))
     return {'detail': ' · '.join(filter(None, (detail, space_detail(free_cells(tiles))))),
             'color': THEME_COLORS[styles.background_style(page.background)['theme']],
-            'cells': _cells((t.x, t.y, t.width, t.height, THEME_COLORS[tile_style(page, t.key)['theme']])
-                            for t in tiles)}
+            'cells': _cells(rectangles)}
 
 
 def scene_preview(page, scene):
@@ -143,6 +153,7 @@ def scene_preview(page, scene):
 
 
 def template_preview(name):
+    tiles: tuple[Tile, ...]
     if name == 'clock':
         # The sample predates TEMPLATES. Use its geometry without allocating new IDs.
         tiles = (Tile('tile-' + '0'*32, 0, 0, 2), Tile('music', 0, 1), Tile('pictures', 1, 1))
