@@ -8,13 +8,15 @@ from pathlib import Path
 from time import monotonic
 
 from . import adding, living, preview_options as options, styles
+from .artwork_store import PendingImage, valid_id
 from .canvas import MAX_PAGES, THEMES, Canvas
 from .canvasstore import ART_MODES, DYNAMIC, LIVING, NAMED, SOURCE_KINDS, reference, text, pack_path
 from .grid import FOOTPRINTS
 from .layout import BY_KEY
 from .presets import PRESETS
 from .renderer import (CANVAS_MENU, EDIT, FIRST, GAPS, KEYS, PROXY, REDUCE, RESIZE, TILE_MENU,
-                       TOOLS, UNDO, FOCUS_DELAY, TileScene)
+                        TOOLS, UNDO, FOCUS_DELAY, TileScene)
+from .resource_paths import icon_path
 from .templates import TEMPLATES
 from .visual_selector import Row
 
@@ -84,6 +86,7 @@ class Launcher:
         self.slide = 1
         self.copied_appearance: dict | None = None
         self.copied_page_appearance: tuple[dict, dict] | None = None
+        self.pending_artwork = None
 
     def session(self):
         # Never expose an uncommitted transfer through the Home return path.
@@ -189,13 +192,16 @@ class Launcher:
         mode = style['mode']
         pack = style.get('pack', '')
         seconds = style.get('rotation', 60)
-        identity = page.id, mode, pack, seconds
+        local = self.scene.local(style.get('local_art')) if self.scene else ''
+        identity = page.id, mode, pack, seconds, local
         changed = identity != self.background_key
         if changed:
             self.background_key, self.background_uri, self.background_due = identity, '', now
         if (self.editing and not changed) or now < self.background_due:
             return self.background_uri
-        if mode == 'rotating':
+        if local:
+            self.background_due = float('inf')
+        elif mode == 'rotating':
             self.background_uri = self.services.rotate_background(pack, self.background_uri)
             self.background_due = now + seconds
         elif mode == 'now-playing':
@@ -220,11 +226,13 @@ class Launcher:
         show_preview = self.proposal == 'Change focused information?'
         posters = {tile.key: tuple(card.artwork for card in self.widgets[tile.key][:3])
                    for tile in page.grid.tiles if tile.width > 1 and tile.key in self.widgets}
+        if scene.page_id is not None and page.id != scene.page_id:
+            scene.invalidate_artwork()
         background = self.update_background(page, now)
         scene.sync(page, front, self.views, self.widgets, self.services.empty, now, self.slide,
                    self.editing and not show_preview, posters=posters, background_art=background)
         themed = (page.background, page.defaults, *(spec['appearance'] for spec in page.specs.values()))
-        if any('pack' in style for style in themed):
+        if any('pack' in style or icon_path(style.get('icon')) for style in themed):
             self.pack_due = min(self.pack_due, now+30)
         else:
             self.pack_due = float('inf')
@@ -310,14 +318,34 @@ class Launcher:
 
     def commit(self):
         try:
-            self.grid.commit(self.store.save)
+            if self.pending_artwork is None:
+                self.grid.commit(self.store.save)
+            else:
+                self.grid.commit(lambda book: self.store.save_with_artwork(book, self.pending_artwork))
         except (OSError, ValueError):
             self.notice = 'Could not save.   Select to retry.   Back to cancel.'
             return
+        self.discard_artwork()
         self.proposal, self.bar = '', None
+
+    def discard_artwork(self):
+        pending, self.pending_artwork = self.pending_artwork, None
+        if pending is not None:
+            if self.scene is not None:
+                self.scene.invalidate_artwork()
+            try:
+                pending.close()
+            except OSError:
+                pass  # Kodi or the OS may still hold the transient preview open.
+
+    def resolve_artwork(self, image_id):
+        if self.pending_artwork is not None and self.pending_artwork.id == image_id:
+            return str(self.pending_artwork.path)
+        return self.store.artwork.resolve(image_id)
 
     def stage(self, result, title, key=None):
         if not result:
+            self.discard_artwork()
             self.notice = result.reason
             return
         self.key, self.bar, self.proposal = key or self.grid.page.focus, None, title
@@ -357,8 +385,11 @@ class Launcher:
                                             options.THEME_COLORS[style['theme']])
         art = options.artwork_preview(style, self.tile_art(key))
         preview['detail'] += ' · ' + style['preset'].title()
-        image = art.get('image')
-        if not image and style['art'] != 'none' and key in BY_KEY:
+        override = style.get('icon', 'auto')
+        image = ((self.scene.background_image(style) or self.scene.foreground(override)) if self.scene else '')
+        if not image and override != 'hidden':
+            image = art.get('image')
+        if not image and override != 'hidden' and style['art'] != 'none' and key in BY_KEY:
             image = options.trusted_image(str(self.media / f'tessera-{key}.png'), _image_exists)
         if image:
             preview['image'] = image
@@ -391,11 +422,92 @@ class Launcher:
             else:
                 yield {'color': options.THEME_COLORS[style[key]], 'detail': f'{style[key].title()} tile base'}
 
+    def import_artwork(self, heading):
+        selected = self.services.browse_image(heading)
+        if not selected:
+            return None
+        try:
+            pending = PendingImage(selected, self.services.translate_path)
+        except ValueError as error:
+            self.notice = str(error)
+            return None
+        except (OSError, RuntimeError):
+            self.notice = 'Could not import the selected local image.'
+            return None
+        self.discard_artwork()
+        self.pending_artwork = pending
+        if self.scene is not None:
+            self.scene.invalidate_artwork()
+        return pending.id
+
+    def local_background(self, style, heading):
+        current = style.get('local_art')
+        labels = ['Browse for local image', 'Choose imported image']
+        previews = [{'detail': 'PNG or JPEG · uses a copy in this Kodi profile'},
+                    {'image': self.resolve_artwork(current) if current else '', 'detail': 'Reuse a profile image'}]
+        if current:
+            labels.append('Remove local image')
+            previews.append({'detail': 'Return to the configured background sources'})
+        item = self.choose_visual(heading, labels, previews, -1)
+        if item is None:
+            return None
+        if item == 2:
+            style.pop('local_art')
+            return style
+        image_id = self.import_artwork(heading) if item == 0 else self.choose_imported(current)
+        return {**style, 'local_art': image_id} if image_id else None
+
+    def choose_imported(self, current):
+        images = self.store.artwork.choices()
+        if not images:
+            self.notice = 'No imported images are available in this profile.'
+            return None
+        item = self.choose_visual('Imported images', [f'Image {n}' for n in range(1, len(images)+1)],
+                                  ({'image': path, 'detail': 'Current image' if key == current else 'Profile image'}
+                                   for key, path in images),
+                                  next((i for i, (key, _) in enumerate(images) if key == current), -1))
+        return images[item][0] if item is not None else None
+
+    def foreground_icon(self, style, tile_key):
+        current = style.get('icon')
+        installed = icon_path(current)
+        local = valid_id(current)
+        labels = ['Auto', 'Hidden', 'Installed skin icon', 'Browse for local image', 'Choose imported image']
+        previews = [{'detail': 'Use the normal foreground for this tile'},
+                    {'detail': 'Hide the foreground image'},
+                    {'image': self.scene.foreground(current) if installed and self.scene else '',
+                     'detail': 'Choose from enabled Kodi skin icon packs'},
+                    {'detail': 'PNG or JPEG · uses a copy in this Kodi profile'},
+                    {'image': self.resolve_artwork(current) if local else '', 'detail': 'Reuse a profile image'}]
+        if tile_key:
+            labels.append('Use page default')
+            previews.append({'detail': 'Inherit the default tile icon setting'})
+        selected = 2 if installed else 4 if local else 1 if current == 'hidden' else 5 if tile_key and not current else 0
+        item = self.choose_visual('Foreground icon', labels, previews, selected)
+        if item is None:
+            return None
+        if item == 5 or (item == 0 and not tile_key):
+            style.pop('icon', None)
+        elif item == 2:
+            uri = self.services.pick_resource(current if installed else None, icons=True)
+            if not icon_path(uri):
+                return None
+            style['icon'] = uri
+        elif item in (3, 4):
+            image_id = (self.import_artwork('Choose a local foreground icon') if item == 3
+                        else self.choose_imported(current))
+            if not image_id:
+                return None
+            style['icon'] = image_id
+        else:
+            style['icon'] = ('auto', 'hidden')[item]
+        return style
+
     def appearance(self, old, background=False, caption='Tile appearance', tile_key=None):
         settings = (['Background source', 'Theme', 'Resource image', 'Backdrop shade', 'Tile spacing',
-                     'Rotation interval', 'Tessera wordmark', 'Clear overrides'] if background else
+                     'Rotation interval', 'Tessera wordmark', 'Local image', 'Clear overrides'] if background else
                     ['Style preset', 'Accent', 'Theme', 'Artwork mode', 'Resource image', 'Show metadata',
-                     'Finishing touches', 'Clear overrides'])
+                     'Finishing touches', 'Local image', 'Foreground icon', 'Clear overrides'])
         i = self.choose('Page background' if background else caption, settings)
         if i is None:
             return None
@@ -403,6 +515,11 @@ class Launcher:
         setting = settings[i]
         if setting == 'Clear overrides':
             return {'scene': old['scene']} if background and 'scene' in old else {}
+        if setting == 'Local image':
+            heading = 'Local page background' if background else 'Local tile background'
+            return self.local_background(style, heading)
+        if setting == 'Foreground icon':
+            return self.foreground_icon(style, tile_key)
         if setting == 'Resource image':
             if 'pack' in style:
                 item = self.choose(setting, ['Choose installed image', 'Use default'])
@@ -415,6 +532,7 @@ class Launcher:
             if not pack_path(uri):
                 return None
             style['pack'] = uri
+            style.pop('local_art', None)
             return style
         if setting == 'Finishing touches':
             settings = ['Artwork framing', 'Backdrop shade', 'Progress and watched']
@@ -871,7 +989,7 @@ class Launcher:
 
     def handle(self, event, value=None):
         if event == 'init':
-            self.scene = TileScene(self.window, self.media, self.services.available)
+            self.scene = TileScene(self.window, self.media, self.services.available, self.resolve_artwork)
             self.native_focus = None
             self.refresh(force=True)
         elif self.scene is None:
@@ -900,6 +1018,7 @@ class Launcher:
                 if self.grid.pending:
                     self.slide *= -1
                     self.key, self.proposal, self.bar = self.grid.cancel(), '', None
+                    self.discard_artwork()
                 elif self.editing:
                     self.toggle_edit()
                 else:

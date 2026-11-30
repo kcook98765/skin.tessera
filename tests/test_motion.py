@@ -341,6 +341,107 @@ class MotionTests(unittest.TestCase):
                          {'action': 'resume', 'content': ref, 'appearance': {'pack': uri}})
         self.assertNotIn(b'image://', self.store.path.read_bytes())
 
+    def test_page_image_is_transient_until_select_and_missing_copy_falls_back(self):
+        pack = 'resource://resource.images.skinbackgrounds.titanium/library.jpg'
+        page = Page('home', 'Home', GridState((Tile('movies', 0, 0),)),
+                    background={'mode': 'now-playing', 'pack': pack}, focus='movies')
+        CanvasStore(self.profile).save(Book((page,), 'home'))
+        self.services.player_art.return_value = '/media/still.png'
+        source = self.profile / 'selected local picture.png'
+        source.write_bytes((MEDIA / 'tessera-movies.png').read_bytes())
+        self.services.browse_image.return_value = str(source)
+        ui = self.start()
+        props = self.window.props
+        self.toolbar(r.EDIT)
+        before = self.store.path.read_bytes()
+        menu = (r.CANVAS_MENU, 'Page background', 'Local image', 'Browse for local image')
+        self.toolbar(*menu)
+        transient = Path(props['Tessera.Backdrop'])
+        self.assertTrue(transient.is_file())
+        self.assertEqual(props['Tessera.FocusArt'], '')
+        self.assertEqual(ui.background_due, float('inf'))
+        self.assertFalse(self.store.artwork.directory.exists())
+        self.remote('back')
+        self.assertFalse(transient.exists())
+        self.assertEqual(self.store.path.read_bytes(), before)
+        self.assertEqual((props['Tessera.Backdrop'], props['Tessera.FocusArt']), (pack, '/media/still.png'))
+
+        self.toolbar(*menu)
+        transient = Path(props['Tessera.Backdrop'])
+        source.unlink()
+        self.remote('select')
+        self.assertFalse(transient.exists())
+        saved = self.store.load()[0].page
+        asset = Path(props['Tessera.Backdrop'])
+        self.assertEqual(asset, self.store.artwork.directory / saved.background['local_art'])
+        self.assertTrue(asset.is_file())
+        self.assertNotIn(source.name.encode(), self.store.path.read_bytes())
+        self.start()
+        self.assertEqual(props['Tessera.Backdrop'], str(asset))
+        asset.unlink()
+        self.start()
+        self.assertEqual((props['Tessera.Backdrop'], props['Tessera.FocusArt']), (pack, '/media/still.png'))
+        self.assertEqual(self.store.load()[0].page, saved)
+
+    def test_foreground_roles_preserve_background_content_and_action(self):
+        key = instance_id()
+        ref = {'kind': 'movie', 'title': 'A film'}
+        spec = {'content': ref, 'action': 'resume', 'appearance': {}}
+        page = Page('home', 'Home', GridState((Tile(key, 0, 0), Tile('movies', 1, 0))), {key: spec}, focus=key)
+        CanvasStore(self.profile).save(Book((page,), 'home'))
+        self.services.describe.return_value = SimpleNamespace(title='A film', section='MOVIE', detail='', art='/film.jpg')
+        self.services.browse_image.return_value = str(MEDIA / 'tessera-movies.png')
+        ui = self.start()
+        props = self.window.props
+        self.toolbar(r.EDIT)
+        menu = (r.TILE_MENU, 'Change appearance', 'A film')
+        self.toolbar(*menu, 'Local image', 'Browse for local image')
+        self.remote('select')
+        photo = props['Tessera.Front.Photo']
+        self.assertTrue(Path(photo).is_file())
+        photo_id = ui.grid.page.specs[key]['appearance']['local_art']
+        self.assertEqual(props['Tessera.Front.Icon'], '/film.jpg')
+        self.services.browse_image.return_value = str(MEDIA / 'tessera-music.png')
+        self.toolbar(*menu, 'Foreground icon', 'Browse for local image')
+        preview_icon = Path(props['Tessera.Front.Icon'])
+        self.assertTrue(preview_icon.is_file())
+        self.assertNotEqual(preview_icon.name, photo_id)
+        self.assertEqual(props['Tessera.Front.Photo'], photo)
+        self.remote('back')
+        self.assertFalse(preview_icon.exists())
+        self.assertEqual(props['Tessera.Front.Icon'], '/film.jpg')
+        self.toolbar(*menu, 'Foreground icon', 'Choose imported image', 'Image 1')
+        self.assertEqual((props['Tessera.Front.Photo'], props['Tessera.Front.Icon']), (photo, photo))
+        self.remote('select')
+        self.assertEqual(ui.grid.page.specs[key]['appearance'], {'local_art': photo_id, 'icon': photo_id})
+
+        self.toolbar(*menu, 'Foreground icon', 'Hidden')
+        self.assertEqual((props['Tessera.Front.Photo'], props['Tessera.Front.Icon']), (photo, ''))
+        self.remote('back')
+        self.assertEqual(props['Tessera.Front.Icon'], photo)
+        self.toolbar(*menu, 'Foreground icon', 'Auto')
+        self.remote('select')
+        self.assertEqual(props['Tessera.Front.Icon'], '/film.jpg')
+
+        uri = 'resource://resource.images.skinicons.classicwhite/film.png'
+        self.services.pick_resource.return_value = uri
+        self.toolbar(*menu, 'Foreground icon', 'Installed skin icon')
+        self.services.pick_resource.assert_called_once_with(None, icons=True)
+        self.remote('select')
+        self.assertEqual(props['Tessera.Front.Icon'], uri)
+        self.services.available.return_value = False
+        ui.tick(30)
+        self.assertEqual((props['Tessera.Front.Photo'], props['Tessera.Front.Icon']), (photo, '/film.jpg'))
+
+        self.toolbar(r.TILE_MENU, 'Copy appearance', 'A film')
+        self.toolbar(r.TILE_MENU, 'Paste appearance', self.ui.label('movies'))
+        self.remote('select', 'back', 'left', 'select')
+        self.services.open_item.assert_called_once_with(ref, 'resume')
+        specs = self.store.load()[0].page.specs
+        self.assertEqual(specs[key], {**spec, 'appearance': {'local_art': photo_id, 'icon': uri}})
+        self.assertEqual(specs['movies'], {'content': {'kind': 'shortcut', 'key': 'movies'}, 'action': 'browse',
+                                          'appearance': specs[key]['appearance']})
+
     def test_provider_interval_is_per_visible_tile_including_preview_and_cancel(self):
         def view(ref):
             label = ref['kind']+' '+str(self.clock.return_value)

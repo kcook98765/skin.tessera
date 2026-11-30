@@ -214,6 +214,24 @@ class VisualSourceTests(unittest.TestCase):
             self.assertIsNone(self.launcher.Services.pick_resource())
             self.dialog.ok.assert_called_with('Only pack', 'This pack has no supported image files.')
 
+    def test_skin_icon_picker_filters_resource_packs_and_local_browse_is_native(self):
+        addon = 'resource.images.skinicons.classicwhite'
+        root = f'resource://{addon}/'
+        packs = [{'addonid': 'resource.images.skinbackgrounds.titanium', 'name': 'Backdrop'},
+                 {'addonid': addon, 'name': 'Classic White'}]
+        vfs = self.resources.xbmcvfs
+        vfs.listdir.return_value = ([], ['Movies.png'])
+        with patch.object(self.resources, 'request', return_value={'addons': packs}), patch.object(
+                self.resources, 'pack_art', return_value='') as pack_art:
+            self.dialog.select.side_effect = [0, 0]
+            self.assertEqual(self.launcher.Services.pick_resource(icons=True), root + 'Movies.png')
+            pack_art.assert_called_once_with(addon)
+        vfs.listdir.assert_called_once_with(root)
+        self.assertEqual(self.dialog.select.call_args.args[1][0].art['thumb'], root + 'Movies.png')
+        self.dialog.browseSingle.return_value = '/local/cover.png'
+        self.assertEqual(self.launcher.Services.browse_image('Choose artwork'), '/local/cover.png')
+        self.dialog.browseSingle.assert_called_once_with(2, 'Choose artwork', 'local')
+
     def test_pack_metadata_uses_local_native_assets_and_falls_back_to_bounded_vfs(self):
         addon = 'resource.images.local'
         root = f'special://home/addons/{addon}'

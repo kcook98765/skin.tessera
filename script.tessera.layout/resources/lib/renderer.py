@@ -6,8 +6,10 @@ from functools import lru_cache
 from unicodedata import combining, east_asian_width
 
 from . import styles
+from .artwork_store import valid_id
 from .layout import BY_KEY
 from .grid import SIZE
+from .resource_paths import icon_path
 
 KEYS = tuple(BY_KEY)
 FIRST, FACE, FRONT = 300, 500, 520
@@ -178,9 +180,10 @@ class Flight:
 
 
 class TileScene:
-    def __init__(self, window, media, available):
+    def __init__(self, window, media, available, local_artwork=lambda _id: ''):
         self.window, self.media = window, media
         self.available = lru_cache(maxsize=64)(available)
+        self.local_artwork = lru_cache(maxsize=64)(local_artwork)
         self.controls = {}
         self.properties = {}
         self.geometry = {}
@@ -292,6 +295,19 @@ class TileScene:
         uri = style.get('pack')
         return uri if uri and self.available(uri) else ''
 
+    def local(self, image_id):
+        return self.local_artwork(image_id) if valid_id(image_id) else ''
+
+    def background_image(self, style):
+        return self.local(style.get('local_art')) or self.pack(style)
+
+    def foreground(self, value):
+        return (value if self.available(value) else '') if icon_path(value) else self.local(value)
+
+    def invalidate_artwork(self):
+        self.local_artwork.cache_clear()
+        self.faces.clear()
+
     def invalidate_packs(self):
         """Call before the next sync on resume or a resource add-on change."""
         self.available.cache_clear()
@@ -324,7 +340,7 @@ class TileScene:
                         'video-addon': 'addons', 'smart-playlist': 'movies'}
         glyph_key = tile.key if catalog else source_glyph.get(content.get('kind'))
         glyph = str(self.media / f'tessera-{glyph_key}.png') if glyph_key else ''
-        photo, icon, library_art = styles.artwork(style['art'], view, cover, glyph, self.pack(style))
+        photo, icon, library_art = styles.artwork(style['art'], view, cover, glyph, self.background_image(style))
         base_texture = self.texture('card', style['theme'])
         percent, badge = styles.indicators(view, style)
         section = '  ·  '.join(filter(None, (section if metadata else '', badge)))
@@ -337,6 +353,12 @@ class TileScene:
             if not photo and style['art'] == 'fanart':
                 photo = styles.local_image(cover)
             icon, library_art = ('' if photo or library_art else icon), False
+        # Resolve the assigned foreground after the preset composes its backdrop.
+        # A missing custom icon falls through to the original auto composition.
+        override = style.get('icon', 'auto')
+        assigned = self.foreground(override)
+        if override == 'hidden' or assigned:
+            icon, library_art = assigned, False
         if id_ == FRONT and editing and not spacer:
             section = '  ·  '.join(filter(None, ('EDIT', section)))
         if spacer:
@@ -346,7 +368,7 @@ class TileScene:
             percent = None
         hide_title = bool(preset == 'poster-only' and photo and id_ != FRONT and not metadata)
         companions = ()
-        if (posters and tile.width > 1 and not photo and not spacer
+        if (posters and tile.width > 1 and not photo and not spacer and override != 'hidden' and not assigned
                 and preset in ('card', 'progress', 'informational', 'portrait', 'poster')
                 and style['art'] in ('cover', 'auto', 'native')):
             companions = styles.poster_strip(posters, icon)
@@ -452,10 +474,11 @@ class TileScene:
         self.prop('Background', texture)
         # Keep the installed resource *under* the focus layer: even a stale or
         # undecodable local metadata image can never black out the fallback.
-        installed_pack = self.pack(style)
-        self.prop('Backdrop', installed_pack)
+        local = self.local(style.get('local_art'))
+        installed_pack = '' if local else self.pack(style)
+        self.prop('Backdrop', local or installed_pack)
         self.prop('BackdropShade', self.shade(style['shade']))
-        focused = style['mode'] == 'focused'
+        focused = style['mode'] == 'focused' and not local
         layer = 'FocusStill' if reduced else 'FocusArt'
         if changed or focused != self.focused_background or layer != self.art_layer:
             self.focus_art, self.art_due = '', float('inf')
@@ -469,7 +492,7 @@ class TileScene:
                 self.focus_art = candidate
                 self.art_due = now + FOCUS_DELAY
         else:
-            if style['mode'] == 'rotating' and not installed_pack:
+            if local or (style['mode'] == 'rotating' and not installed_pack):
                 background_art = ''
             self.prop(layer, styles.local_image(background_art))
 
@@ -499,6 +522,7 @@ class TileScene:
         self.density = density
         if changed:
             self.invalidate_packs()
+            self.invalidate_artwork()
         self.info_enabled = page.background.get('info_region', False) is True and not editing
         if changed or front != self.front or self.info_text is None or not self.info_enabled:
             self.info_panel()
