@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 import re
 
+from .appearance_layers import NEUTRAL, SIZES
 from .styles import local_image
 
 PROPERTY = 'Tessera.VisualSelector'
@@ -34,6 +35,8 @@ class TileSample:
     photo_fit: bool = False
     foreground_fit: bool = True
     shelf: bool = False
+    photo_diffuse: str = NEUTRAL
+    foreground_diffuse: str = NEUTRAL
 
 
 @dataclass(frozen=True)
@@ -43,6 +46,7 @@ class Preview:
     color: str = ''  # optional Kodi AARRGGBB swatch when no image is supplied
     cells: tuple[str, ...] = ()
     sample: TileSample | BackdropSample | None = None
+    scale: int = 0  # relative size swatch, in one of the fixed percentage steps
 
     @classmethod
     def local(cls, *images):
@@ -69,6 +73,8 @@ def _sample_properties(sample):
         yield 'Ink', sample.ink
         if ARGB.fullmatch(sample.accent):
             yield 'Accent', sample.accent
+        for key, diffuse in (('PhotoDiffuse', sample.photo_diffuse), ('ForegroundDiffuse', sample.foreground_diffuse)):
+            yield key, diffuse if ARGB.fullmatch(diffuse) else NEUTRAL
         for key, value in (('Title', sample.title), ('Section', sample.section), ('Detail', sample.detail)):
             if value:
                 yield key, ' '.join(value[:256].replace('[', '(').replace(']', ')').split())
@@ -103,10 +109,12 @@ def select(dialog, title, rows, *, list_item, preselect=-1):
         if row.preview.sample is not None:
             for key, value in _sample_properties(row.preview.sample):
                 item.setProperty(f'{PROPERTY}.{key}', value)
-        elif len(row.preview.cells) == 16:
-            item.setProperty(PROPERTY + '.Layout', '1')
+        elif len(row.preview.cells) in (9, 16):
+            item.setProperty(PROPERTY + '.Layout', '3' if len(row.preview.cells) == 9 else '1')
             for n, color in enumerate(row.preview.cells):
                 item.setProperty(f'{PROPERTY}.Cell{n}', color if ARGB.fullmatch(color) else EMPTY_CELL)
+        elif type(row.preview.scale) is int and row.preview.scale in SIZES:
+            item.setProperty(PROPERTY + '.Scale', str(row.preview.scale))
         entries.append(item)
 
     options: dict[str, bool | int] = {'useDetails': True}
@@ -119,7 +127,8 @@ def select(dialog, title, rows, *, list_item, preselect=-1):
 def select_options(dialog, title, labels, previews, selected, *, list_item):
     """Choose a descriptor by position. Callers provide only trusted local images."""
     rows = [Row(label, value.get('detail', ''),
-                Preview(value.get('image', ''), value.get('color', ''), value.get('cells', ()), value.get('sample')),
+                 Preview(value.get('image', ''), value.get('color', ''), value.get('cells', ()), value.get('sample'),
+                         value.get('scale', 0)),
                 value.get('current', False))
             for label, value in zip(labels, previews, strict=True)]
     return select(dialog, title, rows, list_item=list_item, preselect=selected)

@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import unquote
 
-from . import styles
+from . import appearance_layers as layers, styles
 from .canvas import Page
 from .canvasstore import pack_path
 from .grid import GridState, SIZE, Tile
@@ -23,12 +23,12 @@ SOURCE_GLYPHS = {'favourite': 'favourites', 'favourites': 'favourites',
 EMPTY_CELLS = ('',) * (SIZE * SIZE)
 PRESET_DETAILS = {
     'card': 'Standard tile with a caption', 'poster': 'Large cover with a caption rail',
-    'fanart': 'Artwork behind the caption', 'portrait': 'Cover on the leading edge',
-    'minimal': 'Text-first, without extra metadata', 'compact': 'Small art and a compact caption',
-    'progress': 'Playback progress and status when available', 'clearlogo': 'Logo on the leading edge',
-    'icon': 'Icon-led tile without extra metadata', 'informational': 'Text and available playback status',
-    'showcase': 'Large backdrop with a simple caption', 'poster-only': 'Fitted cover, title when needed',
-    'typeset': 'Typography with an accent bar',
+    'fanart': 'Fanart backdrop with a caption', 'portrait': 'Cover on the leading edge',
+    'minimal': 'Title only by default, with no media artwork', 'compact': 'Small art and a compact caption',
+    'progress': 'Playback progress and status when available', 'clearlogo': 'Leading logo, or cover if missing',
+    'icon': 'Image-led caption without extra metadata', 'informational': 'Text and available playback status',
+    'showcase': 'Large backdrop with a simple caption', 'poster-only': 'Fitted cover with a title fallback',
+    'typeset': 'Text and accent bar, with media artwork off by default',
 }
 
 
@@ -75,7 +75,7 @@ def artwork_preview(style, art=None):
     cover = art.cover if art else ''
     photo, icon, _ = styles.artwork(mode, art, cover, '', '')
     if mode == 'none':
-        detail = 'No library art; an installed backdrop can remain' if 'pack' in style else 'No artwork'
+        detail = 'Media artwork is off. Independent background and foreground images can still show.'
     elif mode == 'fanart':
         detail = ('Fanart, or source art if missing' if art is None else
                   'Fanart backdrop' if art.fanart else 'No local fanart; using source art as backdrop' if cover else
@@ -112,8 +112,33 @@ def shade_detail(strength, has_photo):
     return 'No shade' if strength == 'none' else f'{strength.title()} shade'
 
 
+def layer_preview(option, style, dimensions, adjustable, sample, has_photo):
+    unavailable = '' if adjustable else ' · Applies when an adjustable foreground is available'
+    color = THEME_COLORS[style['theme']]
+    if option == 'foreground_tint':
+        tint = style.get(option, 'original')
+        detail = 'Preserves the image’s original colors' if tint == 'original' else f'{tint.title()} color tint'
+        return {'color': layers.diffuse(tint=tint), 'detail': detail + unavailable}
+    if option == 'foreground_opacity':
+        value = style.get(option, 100)
+        return {'color': layers.foreground_diffuse(style), 'detail': f'{value}% foreground opacity' + unavailable}
+    if option == 'background_opacity':
+        value = style.get(option, 100)
+        return {'sample': sample, 'color': color, 'detail': f'{value}% background image opacity' +
+                ('' if has_photo else ' · No local backdrop sampled')}
+    if layers.foreground_box(style, *dimensions) is None:
+        return {'sample': sample, 'color': color, 'detail': 'Use the preset’s foreground bounds' + unavailable}
+    if option == 'foreground_size':
+        size = layers.size_percent(style)
+        return {'scale': size, 'color': layers.NEUTRAL,
+                'detail': f'{size}% of the safe image size' + unavailable}
+    anchor = layers.anchor_for(style, *dimensions)
+    return {'cells': tuple('FF9DECD9' if choice == anchor else 'FF314252' for choice in layers.ANCHORS),
+            'detail': 'Position within the image area above the caption' + unavailable}
+
+
 def tile_preview(style, art=None, *, option='preset', title='', footprint=(1, 1), pack='',
-                 glyph='', kind='', assigned='', media=MEDIA):
+                 glyph='', kind='', assigned='', media=MEDIA, dimensions=(417, 158)):
     """Use the canvas artwork roles with bounded selector-specific geometry."""
     preset, theme = style['preset'], style['theme']
     cover = getattr(art, 'cover', '')
@@ -123,7 +148,8 @@ def tile_preview(style, art=None, *, option='preset', title='', footprint=(1, 1)
     if shelf:
         photo = photo or (foreground if library_art else '')
         foreground, library_art = ('' if photo or library_art else foreground), False
-    if assigned or style.get('icon') == 'hidden':
+    override = style.get('icon', 'auto')
+    if assigned or override == 'hidden':
         foreground, library_art = assigned, False
     percent, badge = styles.indicators(art, style)
     section = getattr(art, 'section', '') if style['metadata'] else ''
@@ -131,7 +157,13 @@ def tile_preview(style, art=None, *, option='preset', title='', footprint=(1, 1)
     if kind == 'spacer':  # as on the staged canvas, show an edit placeholder
         title, photo, foreground, section, detail, percent, badge = 'Spacer', '', '', '', '', None, ''
     title = title or getattr(art, 'title', '') or 'Tile sample'
+    if style.get('show_title') is False and kind != 'spacer':
+        title = ''
     width, height = footprint
+    clearlogo = getattr(art, 'clearlogo', '') if style['art'] == 'clearlogo' else ''
+    adjustable = layers.foreground_applies(override, assigned, foreground, library_art, clearlogo)
+    positioned = adjustable and layers.foreground_box(style, *dimensions) is not None
+    opacity = style.get('background_opacity', 100)
     role = 'open'
     if foreground:
         if preset == 'poster' and not assigned:
@@ -146,13 +178,17 @@ def tile_preview(style, art=None, *, option='preset', title='', footprint=(1, 1)
         f'{width}x{height}', role, title, ' · '.join(filter(None, (badge, section))),
         ' · '.join(filter(None, (f'{percent}%' if percent is not None else '', detail))),
         base=_texture(media, 'card', theme), photo=photo, foreground=foreground,
-        shade=_shade(media, style['shade']) if photo else '',
+        shade=_shade(media, style['shade']) if photo and opacity else '',
         accent='' if kind == 'spacer' else ACCENT_COLORS[style['accent']],
         ink='bar' if preset == 'typeset' else 'dash' if preset in ('minimal', 'icon') and not section else 'tick',
         photo_fit=style.get('fit') == 'fit',
-        foreground_fit=not library_art or style.get('fit', 'crop' if preset in ('portrait', 'poster') else 'fit') == 'fit',
-        shelf=shelf,
+        foreground_fit=(positioned or not library_art or
+                        style.get('fit', 'crop' if preset in ('portrait', 'poster') else 'fit') == 'fit'),
+        shelf=shelf, photo_diffuse=layers.diffuse(opacity),
+        foreground_diffuse=layers.foreground_diffuse(style) if adjustable else layers.NEUTRAL,
     )
+    if option in layers.CHOICES:
+        return layer_preview(option, style, dimensions, adjustable, sample, bool(photo))
     if option in ('preset', 'art'):
         explanation = artwork_preview(style, art)['detail']
         if option == 'preset':
@@ -168,7 +204,16 @@ def tile_preview(style, art=None, *, option='preset', title='', footprint=(1, 1)
         if photo and library_art and sample.photo_fit != sample.foreground_fit:
             explanation = 'Crop fills the backdrop; fit keeps the full foreground image'
     elif option == 'shade':
-        explanation = shade_detail(style['shade'], bool(photo))
+        explanation = shade_detail(style['shade'], bool(photo and opacity))
+    elif option == 'show_title':
+        if kind == 'spacer':
+            explanation = 'Spacers keep their edit label'
+        elif 'show_title' in style:
+            explanation = 'Show the title on the tile' if style['show_title'] else 'Hide only the tile title'
+        elif preset == 'poster-only' and photo and opacity and not style['metadata']:
+            explanation = 'This preset shows the title when the tile is focused'
+        else:
+            explanation = 'Use the preset title behavior'
     elif option == 'metadata':
         explanation = ('Show available tile details' if section or detail else 'No tile details available in this sample'
                        ) if style['metadata'] else 'Hide tile details and playback indicators'

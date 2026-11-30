@@ -13,7 +13,7 @@ from .canvas import ACTIONS, MAX_PAGES, THEMES, Book, Page
 from .grid import GridState, Tile
 from .gridstore import GridStore, _replace, _unique_object
 from .layout import BY_KEY
-from . import local_sources, playlist_source
+from . import appearance_layers, local_sources, playlist_source
 from .artwork_store import ArtworkStore, valid_id
 from .presets import FACTORY
 from .resource_paths import icon_path, pack_path
@@ -56,14 +56,18 @@ def fields(value, required, optional=()):
 
 def appearance(a, background=False):
     enums = BACKGROUND_ENUMS if background else TILE_ENUMS
-    optional = ('info_region',) if background else ('art', 'icon', 'metadata', 'indicators')
+    optional = ('info_region',) if background else ('art', 'icon', 'show_title', 'metadata', 'indicators',
+                                                  *appearance_layers.CHOICES)
     require(fields(a, (), ('theme', 'pack', 'local_art', *optional, *enums)),
             'Unexpected appearance fields.')
     require(a.get('theme', 'navy') in THEMES and a.get('art', 'auto') in ART_MODES
-            and type(a.get('metadata', True)) is bool and type(a.get('indicators', False)) is bool,
+            and type(a.get('show_title', True)) is bool and type(a.get('metadata', True)) is bool
+            and type(a.get('indicators', False)) is bool,
             'Invalid tile appearance.')
     require(all(key not in a or a[key] in values for key, values in enums.items()),
-            'Unknown appearance option.')
+             'Unknown appearance option.')
+    require(background or all(key not in a or appearance_layers.valid(key, a[key])
+                              for key in appearance_layers.CHOICES), 'Invalid tile image adjustment.')
     require('pack' not in a or pack_path(a['pack']), 'Invalid image resource.')
     require('local_art' not in a or valid_id(a['local_art']), 'Invalid local artwork identifier.')
     icon = a.get('icon', 'auto')

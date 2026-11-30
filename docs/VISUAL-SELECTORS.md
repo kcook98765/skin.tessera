@@ -8,14 +8,17 @@ For canvas editing, Select opens the existing full-canvas preview. Select there 
 
 | Entry point | Preview | Remaining text choices |
 | --- | --- | --- |
-| Tile or page appearance → Resource image | Images from installed packs, with a larger view of the focused image. The saved pack and image are preselected when available. | Install and enable packs in Kodi's repository browser. Source, clear, and empty-state actions remain commands. |
-| Tile appearance, tile sizes and shortcut selection | Composed samples use the selected tile's artwork, title, footprint and appearance. Picker rows distinguish saved settings from focus. Fit, shade, metadata and indicator choices have visual examples. | Icon position and size follow the selected preset. Alternate artwork per source remains open. |
+| Tile background → Installed background image / Page background → Resource image | Images from installed packs, with a larger view of the focused image. The saved pack and image are preselected when available. | Install and enable packs in Kodi's repository browser. Source, clear, and empty-state actions remain commands. |
+| Tile appearance, tile sizes and shortcut selection | Composed samples use the selected tile's artwork, title, footprint and appearance. Fit, shade, background image opacity, title visibility, metadata and indicator choices have visual examples. | Category navigation and reset remain commands. |
+| Foreground image → Position, Size, Tint or Foreground opacity | A 3×3 position diagram, relative size samples and color or opacity swatches. Picker rows distinguish saved overrides from focus and inheritance. | The real canvas shows the chosen adjustment on the actual tile before saving. |
 | Page theme, spacing, templates, presets, reorder and duplicate | A 4×4 preview shows the option's footprint, palette and position. The actual page preview retains the real tiles and art. | Naming, removal, wrap, and general canvas commands remain standard Kodi dialogs. |
 | Add to Tessera | Available content and cast artwork, followed by destination diagrams, free space and style samples. Full pages are identified and excluded from the selectable destinations. | Duplicate confirmation, page naming and final save confirmation remain text. |
 | Media, actors, artists, favourites, add-on folders and collection pickers | Metadata and local artwork where Kodi provides it. Unavailable artwork keeps its row and shows the empty preview. | Play, Resume, Media details, missing-content messages, and source policy choices remain commands. |
 | Native Kodi and legacy import | No change to Kodi's native video versions, PVR, game and ordinary settings selectors. | Keyboards, confirmations, Undo and errors remain native. |
 
 Color and accent options show their existing palette. Tessera does not add custom colors or fetch remote images merely to preview them. Kodi's repository workflow handles pack discovery and installation.
+
+**Show title** previews title visibility independently of metadata and playback indicators. Inherited Poster-only behavior is illustrated using the focused tile. The staged canvas uses the real focus and caption layout.
 
 ## Architecture
 

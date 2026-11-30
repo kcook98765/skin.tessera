@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from unicodedata import combining, east_asian_width
 
-from . import styles
+from . import appearance_layers as layers, styles
 from .artwork_store import valid_id
 from .layout import BY_KEY
 from .grid import SIZE
@@ -116,6 +116,14 @@ def composition(preset, w, h, icon, library_art, section, details, progress, wra
 def poster_size(h):
     height = min(h-32, 166)
     return height*2//3, height
+
+
+def layered_caption(w, h, picture, two_lines):
+    left, top, width = 28, layers.caption_top(h), w-56
+    # Combine secondary text into one line. Short faces have a single title
+    # line; tall faces can wrap without borrowing space from the image area.
+    return ((left, top, width, 26), picture, (left, top+26, width, 84 if two_lines else 44),
+            (left, top, width, 26), (left-14, top+30, 5, 29), (left, h-15, width, 6))
 
 
 def title_width(text):
@@ -366,7 +374,10 @@ class TileScene:
             base_texture = base_texture if editing else ''
             section = details = photo = icon = ''
             percent = None
-        hide_title = bool(preset == 'poster-only' and photo and id_ != FRONT and not metadata)
+        opacity = style.get('background_opacity', 100)
+        bare_poster = bool(preset == 'poster-only' and photo and opacity and id_ != FRONT and not metadata
+                           and style.get('show_title') is not True)
+        hide_title = not spacer and (bare_poster or style.get('show_title') is False)
         companions = ()
         if (posters and tile.width > 1 and not photo and not spacer and override != 'hidden' and not assigned
                 and preset in ('card', 'progress', 'informational', 'portrait', 'poster')
@@ -375,8 +386,12 @@ class TileScene:
             if companions and not library_art:
                 icon, companions = companions[0], companions[1:]
                 library_art = True
+        clearlogo = getattr(view, 'clearlogo', '') if style['art'] == 'clearlogo' else ''
+        adjustable = layers.foreground_applies(override, assigned, icon, library_art, clearlogo)
+        picture = layers.foreground_box(style, w, h) if adjustable else None
         fit_photo = style.get('fit') == 'fit'
-        crop_icon = library_art and style.get('fit', 'crop' if preset in ('portrait', 'poster') else 'fit') == 'crop'
+        crop_icon = (picture is None and library_art and
+                     style.get('fit', 'crop' if preset in ('portrait', 'poster') else 'fit') == 'crop')
         accent = str(self.media / ('tessera-ink-'+style['accent']+'.png'))
         translucent = (preset == 'typeset' and not spacer and not photo and not icon and
                        'theme' not in spec.get('appearance', {}) and 'theme' not in page.defaults and
@@ -389,22 +404,32 @@ class TileScene:
             crop, fit = (companions + ('',))[:2]
         self.prop(prefix+'.Photo', crop)
         self.prop(prefix+'.FitPhoto', fit)
+        self.prop(prefix+'.PhotoDiffuse', layers.diffuse(opacity) if photo else layers.NEUTRAL)
         self.prop(prefix+'.Icon', '' if crop_icon else icon)
         self.prop(prefix+'.CropIcon', icon if crop_icon else '')
-        self.prop(prefix+'.Shade', self.shade(style['shade']) if (photo and not hide_title or translucent) else '')
-        self.prop(prefix+'.Ink', accent if not spacer and not hide_title and (title or section) else '')
+        self.prop(prefix+'.IconDiffuse', layers.foreground_diffuse(style) if adjustable else layers.NEUTRAL)
+        self.prop(prefix+'.Shade', self.shade(style['shade']) if (photo and opacity and not bare_poster or translucent) else '')
+        self.prop(prefix+'.Ink', accent if not spacer and not bare_poster and (title or section) else '')
         self.prop(prefix+'.Meter', accent if percent else '')
         self.prop(prefix+'.Track', '1' if percent is not None else '')
         # Compute the title budget from the real composition, not character count.
         # For a wrapped 1×1 title, move the detail into the eyebrow for this face.
-        args = (preset, w, h, bool(icon), library_art)
-        boxes = composition(*args, bool(section), bool(details), percent is not None, strip=len(companions))
-        wrapped = (tile.width == tile.height == 1 and not hide_title and title_width(title) > boxes[2][2])
-        if wrapped:
+        if picture is not None:
             section = '  ·  '.join(filter(None, (section, details)))
             details = ''
-            boxes = composition(*args, bool(section), False, percent is not None, wrapped=True)
-            title = title_lines(title, boxes[2][2])
+            if h >= 240 and not bare_poster:
+                title = title_lines(title, w-56)
+            boxes = layered_caption(w, h, picture, '[CR]' in title and h >= 240)
+        else:
+            args = (preset, w, h, bool(icon), library_art)
+            boxes = composition(*args, bool(section), bool(details), percent is not None, strip=len(companions))
+            if tile.width == tile.height == 1 and not bare_poster and title_width(title) > boxes[2][2]:
+                section = '  ·  '.join(filter(None, (section, details)))
+                details = ''
+                boxes = composition(*args, bool(section), False, percent is not None, wrapped=True)
+                title = title_lines(title, boxes[2][2])
+        # Keep the label text for the native hit target. Only the painted title
+        # is hidden; metadata and focused information keep their normal inputs.
         self.prop(prefix+'.Title', title)
         self.prop(prefix+'.Section', section)
         self.prop(prefix+'.Preview', details)

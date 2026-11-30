@@ -100,6 +100,21 @@ class VisualSelectorTests(unittest.TestCase):
                          ['FF9DECD9'] + [EMPTY_CELL] * 15)
         self.assertNotIn(PROPERTY + '.Cell16', item.properties)
 
+    def test_layer_diagram_scale_and_diffuse_are_independent_row_properties(self):
+        dialog = Mock(select=Mock(return_value=1))
+        tile = TileSample('1x1', 'trailing', 'Title', photo='/local/photo.jpg',
+                          photo_diffuse='40FFFFFF', foreground_diffuse='80FFD48E')
+        diagrams = [{'cells': ['FF9DECD9'] * 9}, {'scale': 50, 'color': 'FFFFFFFF'}, {'sample': tile}]
+        self.assertEqual(select_options(dialog, 'Layers', ['Position', 'Size', 'Opacity'], diagrams, 0,
+                                        list_item=Item), 1)
+        pos, size, opacity = [item.properties for item in dialog.select.call_args.args[1]]
+        self.assertEqual((pos[PROPERTY + '.Layout'], pos[PROPERTY + '.Cell8']), ('3', 'FF9DECD9'))
+        self.assertNotIn(PROPERTY + '.Cell9', pos)
+        self.assertNotIn(PROPERTY + '.Layout', size)
+        self.assertEqual(size[PROPERTY + '.Scale'], '50')
+        self.assertEqual(opacity[PROPERTY + '.PhotoDiffuse'], '40FFFFFF')
+        self.assertEqual(opacity[PROPERTY + '.ForegroundDiffuse'], '80FFD48E')
+
     def test_composed_layers_are_row_local_and_current_marker_is_independent_of_focus(self):
         still = BackdropSample(base='/media/base.png', underlay='/media/fallback.jpg',
                                photo='/media/playing.jpg', shade='/media/soft.png')
