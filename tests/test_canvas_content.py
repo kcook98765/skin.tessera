@@ -58,6 +58,14 @@ class CanvasContentTests(unittest.TestCase):
             self.assertEqual(self.content.open_item(ref, 'resume'), '')
             request.assert_called_once_with('Player.Open', {'item': {'movieid': 700}, 'options': {'resume': True}})
 
+    def test_optional_progress_describes_native_resume_and_watched_counts(self):
+        movie = self.content._view('movie', {'title': 'Studio', 'resume': {'position': 6, 'total': 12}})
+        self.assertEqual((movie.progress, movie.status), (50, 'in-progress'))
+        show = self.content._view('tvshow', {'title': 'Show', 'episode': 4, 'watchedepisodes': 4})
+        self.assertEqual((show.progress, show.status), (100, 'watched'))
+        missing = self.content._view('movie', {'title': 'No data'})
+        self.assertEqual((missing.progress, missing.status), (None, ''))
+
     def test_resource_picker_preserves_spaces_and_rejects_traversal(self):
         addon = 'resource.images.skinbackgrounds.titanium'
         prefix = f'resource://{addon}/'

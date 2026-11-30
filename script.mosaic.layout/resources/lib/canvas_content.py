@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from functools import lru_cache
+from itertools import islice
 from math import isfinite
 from random import choice
 import re
@@ -21,6 +22,8 @@ from .kodi_content import request
 LIMIT = 500
 PICK_LIMIT = 100
 CACHE_SECONDS = 30
+TITLE_LIMIT = 16
+TITLE_KINDS = ('movie', 'tvshow', 'episode', 'musicvideo')
 
 
 class View(NamedTuple):
@@ -133,11 +136,19 @@ def _reference(kind, row):
         value = _integer(row.get(key))
         if value is not None:
             ref[key] = value
-    for key, value in (("show", row.get("showtitle")), ("artist", row.get("displayartist")),
-                       ("album", row.get("album")), ("date", row.get("starttime"))):
-        cleaned = text(value)
-        if cleaned:
-            ref[key] = cleaned
+    if kind == 'musicvideo':
+        # Omega returns an array of credited artists, not audio's displayartist.
+        artists = row.get('artist')
+        if isinstance(artists, list) and artists and all(metadata_label(a) for a in artists):
+            credit = ' / '.join(artists)
+            if credit == text(credit, 256):
+                ref['artist'] = credit
+    else:
+        for key, value in (("show", row.get("showtitle")), ("artist", row.get("displayartist")),
+                           ("album", row.get("album")), ("date", row.get("starttime"))):
+            cleaned = text(value)
+            if cleaned:
+                ref[key] = cleaned
     allowed_ids = {MUSIC_IDS[kind]} if kind in MUSIC_IDS else VIDEO_IDS
     identifiers = {key: value for key, value in _unique(row).items() if key in allowed_ids}
     if identifiers:
@@ -149,14 +160,13 @@ def _match_name(left, right):
     return isinstance(left, str) and isinstance(right, str) and left.casefold() == right.casefold()
 
 
-def resolve(reference, rows):
-    """Resolve by durable provider identity, then an unambiguous metadata match."""
+def _matches(reference, rows):
     kind = reference["kind"]
     unique = reference.get("unique", {})
     if isinstance(unique, dict) and unique:
         matched = [row for row in rows if any(_unique(row).get(k) == v for k, v in unique.items())]
         if matched:
-            return matched[0] if len(matched) == 1 else None
+            return matched
         # A conflicting current provider identity is never a fallback match.
         rows = [row for row in rows if not set(_unique(row)).intersection(unique)]
 
@@ -169,7 +179,12 @@ def resolve(reference, rows):
                    for key, value in reference.items()
                    if key in {"year", "season", "episode", "show", "artist", "album", "date"}
                    and (key != "episode" or kind != "tvshow"))
-    matched = [row for row in rows if matches(row)]
+    return [row for row in rows if matches(row)]
+
+
+def resolve(reference, rows):
+    """Resolve by durable provider identity, then an unambiguous metadata match."""
+    matched = _matches(reference, rows)
     return matched[0] if len(matched) == 1 else None
 
 
@@ -217,7 +232,8 @@ def _view(kind, row):
         detail.append(status.title())
     if kind in ("song", "album"):
         detail.append(text(row.get("displayartist")))
-    return View(_title(row), SECTIONS[kind], " · ".join(filter(None, detail)), *_art(row), progress, status)
+    art, fanart, clearlogo = _art(row)
+    return View(_title(row), SECTIONS[kind], " · ".join(filter(None, detail)), art, fanart, clearlogo, progress, status)
 
 
 def _named(row, field):
@@ -249,6 +265,57 @@ def metadata_label(value):
         r'://|^[/\\]|^[A-Za-z]:[/\\]', value.strip())
 
 
+def _discriminated(ref):
+    if ref.get('unique'):
+        return True
+    kind = ref['kind']
+    if kind == 'episode':
+        return ref.get('show') and 'season' in ref and 'episode' in ref
+    if kind in ('album', 'song'):
+        return ref.get('artist') and (kind == 'album' or ref.get('album'))
+    return ref.get('year') or (kind == 'musicvideo' and ref.get('artist'))
+
+
+@lru_cache(maxsize=32)
+def _title_rows(kind, title, _bucket):
+    """One native 'title is' rule. An incomplete result cannot establish identity."""
+    spec = CATALOG[kind]
+    result = request(spec.method, {'filter': {'field': 'title', 'operator': 'is', 'value': title},
+                                   'limits': {'start': 0, 'end': TITLE_LIMIT + 1}, 'properties': list(spec.fields)})
+    if not isinstance(result, dict):
+        return ()
+    rows, limits = result.get(spec.collection), result.get('limits')
+    if (not isinstance(rows, list) or len(rows) > TITLE_LIMIT or not isinstance(limits, dict)
+            or limits.get('start') != 0 or limits.get('end') != len(rows) or limits.get('total') != len(rows)):
+        return ()
+    if not all(isinstance(r, dict) and _match_name(title, r.get('title')) and type(r.get(spec.id)) is int
+               and r[spec.id] > 0 for r in rows):
+        return ()
+    return tuple(rows)
+
+
+def _library_row(ref):
+    kind = ref['kind']
+    rows = _rows(kind)
+    matches = _matches(ref, rows)
+    if len(matches) > 1:
+        return None  # a narrower query must not resurrect a known ambiguity
+    first = matches[0] if matches else None
+    if len(rows) < LIMIT or kind not in TITLE_KINDS or not _discriminated(ref):
+        return first
+    # A provider match in discovery may already have been retitled by Kodi.
+    title = first.get('title') if first else ref.get('title')
+    if not metadata_label(title):
+        return None
+    # The discovery slice might omit a namesake even when it contains one
+    # metadata match. Check the entire exact-title result, without paging.
+    candidates = _title_rows(kind, title, int(monotonic() // CACHE_SECONDS))
+    id_key = CATALOG[kind].id
+    if first and not any(r[id_key] == first.get(id_key) for r in candidates):
+        return None
+    return resolve(ref, candidates)
+
+
 def matched_reference(kind, row):
     """Only offer native media the existing bounded provider can identify again."""
     if not metadata_label(row.get('title')):
@@ -257,20 +324,13 @@ def matched_reference(kind, row):
     if any(not metadata_label(ref[k]) for k in ('show', 'artist', 'album') if k in ref):
         return None
     validate_reference(ref)
-    if not ref.get('unique'):
-        if kind == 'episode':
-            discriminated = ref.get('show') and 'season' in ref and 'episode' in ref
-        elif kind in ('album', 'song'):
-            discriminated = ref.get('artist') and (kind == 'album' or ref.get('album'))
-        else:
-            discriminated = ref.get('year')
-        if not discriminated:
-            return None
+    if not _discriminated(ref):
+        return None
     id_key = CATALOG[kind].id
     native_id = row.get(id_key)
     if type(native_id) is not int or native_id <= 0:
         return None
-    match = resolve(ref, _rows(kind))
+    match = _library_row(ref)
     return ref if match is not None and match.get(id_key) == native_id else None
 
 
@@ -278,7 +338,7 @@ def page_members(ref):
     """Yield existing editable media references, joined by set/cast or native show ID."""
     kind = ref['kind']
     if kind == 'tvshow':
-        show = resolve(ref, _rows('tvshow'))
+        show = _library_row(ref)
         if not show or not show.get('tvshowid'):
             return
         rows = (('episode', row) for row in _rows('episode') if row.get('tvshowid') == show['tvshowid'])
@@ -288,7 +348,7 @@ def page_members(ref):
     else:
         return
     count = 0
-    for media, row in rows:
+    for media, row in islice(rows, TITLE_LIMIT):  # bound title probes even if every member is ambiguous
         try:
             member = matched_reference(media, row)
         except ValueError:
@@ -377,7 +437,7 @@ def describe(reference):
     if kind in DYNAMIC:
         return _dynamic(kind)
     if kind in CATALOG:
-        row = resolve(reference, _rows(kind))
+        row = _library_row(reference)
         if row is not None:
             return _view(kind, row)
         return View(text(reference.get("title")) or "Media unavailable", SECTIONS[kind],
@@ -432,7 +492,7 @@ def open_item(reference, action):
                        [(media, row) for media, row, _ in _associated(kind, reference.get("name", ""))])
     if kind not in CATALOG:
         return "This tile content is unavailable."
-    row = resolve(reference, _rows(kind))
+    row = _library_row(reference)
     if row is None:
         return "This media is missing or could not be matched."
     schema = CATALOG[kind]

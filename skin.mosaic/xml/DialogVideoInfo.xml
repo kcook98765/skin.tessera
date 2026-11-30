@@ -545,14 +545,14 @@
 						<param name="icon" value="icons/infodialogs/info.png" />
 						<param name="label" value="Add to Mosaic" />
 						<param name="onclick_1" value="RunScript(script.mosaic.layout,add-info,item)" />
-						<param name="visible" value="System.AddonIsEnabled(script.mosaic.layout) + String.StartsWith(Container.FolderPath,videodb://) + Integer.IsGreater(ListItem.DBID,0) + [String.IsEqual(ListItem.DBType,movie) | String.IsEqual(ListItem.DBType,tvshow) | String.IsEqual(ListItem.DBType,episode) | String.IsEqual(ListItem.DBType,set)]" />
+						<param name="visible" value="System.AddonIsEnabled(script.mosaic.layout) + String.StartsWith(Container.FolderPath,videodb://) + Integer.IsGreater(ListItem.DBID,0) + [String.IsEqual(ListItem.DBType,movie) | String.IsEqual(ListItem.DBType,tvshow) | String.IsEqual(ListItem.DBType,episode) | String.IsEqual(ListItem.DBType,set) | String.IsEqual(ListItem.DBType,musicvideo)]" />
 					</include>
 					<include content="InfoDialogButton">
 						<param name="id" value="446" />
 						<param name="icon" value="icons/infodialogs/director.png" />
 						<param name="label" value="Add actor to Mosaic" />
 						<param name="onclick_1" value="RunScript(script.mosaic.layout,add-info,actor)" />
-						<param name="visible" value="Control.IsVisible(445) + !String.IsEqual(ListItem.DBType,set) + !String.IsEmpty(Container(50).ListItem.Label)" />
+						<param name="visible" value="Control.IsVisible(445) + [String.IsEqual(ListItem.DBType,movie) | String.IsEqual(ListItem.DBType,tvshow) | String.IsEqual(ListItem.DBType,episode)] + !String.IsEmpty(Container(50).ListItem.Label)" />
 					</include>
 					<include content="InfoDialogButton">
 						<param name="id" value="11" />

@@ -10,12 +10,13 @@ from .adding import AddError
 from .kodi_content import request
 
 
-VIDEO = ('movie', 'tvshow', 'episode', 'set')
+VIDEO = ('movie', 'tvshow', 'episode', 'set', 'musicvideo')
 AUDIO = ('album', 'song')
 DETAILS = {
     'movie': ('VideoLibrary.GetMovieDetails', ('title', 'year', 'uniqueid', 'cast', 'director', 'writer', 'genre', 'studio', 'set')),
     'tvshow': ('VideoLibrary.GetTVShowDetails', ('title', 'year', 'uniqueid', 'cast', 'genre', 'studio')),
     'episode': ('VideoLibrary.GetEpisodeDetails', ('title', 'showtitle', 'season', 'episode', 'uniqueid', 'cast', 'director', 'writer')),
+    'musicvideo': ('VideoLibrary.GetMusicVideoDetails', ('title', 'year', 'artist', 'uniqueid')),
     'set': ('VideoLibrary.GetMovieSetDetails', ('title',)),
     'album': ('AudioLibrary.GetAlbumDetails', ('title', 'year', 'displayartist', 'musicbrainzalbumid')),
     'song': ('AudioLibrary.GetSongDetails', ('title', 'year', 'displayartist', 'album', 'musicbrainztrackid')),
@@ -59,10 +60,14 @@ def from_listitem(item, folder, plugin):
         title = tag.getAlbum()
     source = _proof(kind, tag.getDbId(), title)
     row = source[1]
-    if kind in ('movie', 'tvshow', 'album', 'song'):
+    if kind in ('movie', 'tvshow', 'musicvideo', 'album', 'song'):
         year = tag.getYear()
         if year > 0 and year != row.get('year'):
             raise AddError('The selected year no longer matches the library item.')
+        if kind == 'musicvideo':
+            artists = tag.getArtist()
+            if artists and artists != row.get('artist'):
+                raise AddError('The selected artists no longer match the library item.')
     elif kind == 'episode':
         if (tag.getTVShowTitle(), tag.getSeason(), tag.getEpisode()) != (
                 row.get('showtitle'), row.get('season'), row.get('episode')):
@@ -111,7 +116,9 @@ def choices(source):
     else:
         ref = content.matched_reference(kind, row)
     options = [(f'This {kind} · {content.text(row["title"])}', ref)] if ref else []
-    for relation in RELATIONS:
+    for relation, field in RELATIONS.items():
+        if field not in DETAILS[kind][1]:
+            continue
         seen = set()
         for value in _names(row, relation):
             if value not in seen:

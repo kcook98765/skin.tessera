@@ -255,3 +255,70 @@ class NativeSourceTests(unittest.TestCase):
                              [{'kind': 'episode', 'show': 'A show', 'title': 'Second', 'season': 1, 'episode': 2}])
             self.assertIsNone(self.content.matched_reference('movie', {'title': 'A', 'movieid': 4}))
             self.assertIsNone(self.content.matched_reference('movie', {'title': '/private/a', 'year': 2014, 'movieid': 4}))
+
+    def test_music_video_proves_video_tag_and_keeps_only_typed_credits(self):
+        row = {'musicvideoid': 31, 'title': 'Duet', 'year': 0, 'artist': ['One', 'Two'],
+               'art': {'poster': '/cover', 'fanart': '/back', 'clearlogo': '/logo'},
+               'album': 'Unstored', 'file': '/private', 'cast': [{'name': 'Unrequested'}],
+               'resume': {'position': 12, 'total': 60}}
+        tag = Mock(getMediaType=lambda: 'musicvideo', getDbId=lambda: 31, getTitle=lambda: 'Duet',
+                   getYear=lambda: 0, getArtist=Mock(return_value=['One', 'Two']))
+        item = Mock(getPath=lambda: 'videodb://musicvideos/titles/31', getVideoInfoTag=lambda: tag)
+        with patch.object(self.source, 'request', return_value={'musicvideodetails': row}) as rpc, patch.object(
+                self.content, '_rows', return_value=[row]):
+            source = self.source.from_listitem(item, 'videodb://musicvideos/titles/', '')
+            rpc.assert_called_once_with('VideoLibrary.GetMusicVideoDetails',
+                                        {'musicvideoid': 31, 'properties': ['title', 'year', 'artist', 'uniqueid']})
+            options = self.source.choices(source)
+            self.assertEqual([ref for _, ref in options],
+                             [{'kind': 'musicvideo', 'title': 'Duet', 'year': 0, 'artist': 'One / Two'}])
+            view = self.content.describe(options[0][1])
+            self.assertEqual((view.art, view.fanart, view.clearlogo, view.progress, view.status),
+                             ('/cover', '/back', '/logo', 20.0, 'in-progress'))
+            with self.assertRaises(adding.AddError):
+                self.source.selected_actor(source, 'One')
+            tag.getArtist.return_value = ['Other']
+            with self.assertRaisesRegex(adding.AddError, 'artists'):
+                self.source.from_listitem(item, 'videodb://musicvideos/titles/', '')
+            item.getMusicInfoTag.assert_not_called()
+
+    def test_large_video_library_add_display_and_action_share_one_exact_query(self):
+        content = self.content
+        for kind in ('movie', 'tvshow', 'episode', 'musicvideo'):
+            with self.subTest(kind=kind):
+                spec = content.CATALOG[kind]
+                title = "Encore (Director's Cut), Part II"
+                row = {spec.id: 701, 'title': title, 'uniqueid': {'tmdb': '73'}}
+                discovery = [{spec.id: i, 'title': 'Other'} for i in range(1, 501)]
+                result = {spec.collection: [row], 'limits': {'start': 0, 'end': 1, 'total': 1}}
+                with patch.object(content, '_rows', return_value=discovery), patch.object(content, 'monotonic', return_value=0), patch.object(
+                        content, 'request', return_value=result) as rpc:
+                    ref = content.matched_reference(kind, row)
+                    self.assertEqual(ref, {'kind': kind, 'title': title, 'unique': {'tmdb': '73'}})
+                    self.assertEqual(content.describe(ref).title, title)
+                    self.assertEqual(content.refresh_interval(ref), 0)
+                    rpc.assert_called_once_with(spec.method, {'filter': {'field': 'title', 'operator': 'is', 'value': title},
+                                                'limits': {'start': 0, 'end': content.TITLE_LIMIT + 1},
+                                                'properties': list(spec.fields)})
+                    if kind == 'tvshow':
+                        with patch.object(content, 'xbmcgui', Mock()):
+                            self.assertEqual(content.open_item(ref, 'browse'), 'No associated media in this library.')
+                        self.assertEqual(rpc.call_args.args[1]['tvshowid'], 701)
+                    else:
+                        self.assertEqual(content.open_item(ref, 'resume'), '')
+                        rpc.assert_called_with('Player.Open', {'item': {spec.id: 701}, 'options': {'resume': True}})
+
+    def test_exact_fallback_refuses_partial_ambiguous_or_mismatched_rows(self):
+        content = self.content
+        row = {'movieid': 444, 'title': 'Namesake', 'year': 2024}
+        namesake = {**row, 'movieid': 711}
+        # A second matching movie may be outside discovery even if the first is inside.
+        discovery = [{'movieid': 1000+i, 'title': 'Other'} for i in range(499)] + [row]
+        for rows, total in [([row, namesake], 2), ([row], 18), ([namesake], 1),
+                            ([{**row, 'title': 'Namesake sequel'}], 1), ([row]*17, 17), ([], 0)]:
+            content._title_rows.cache_clear()
+            result = {'movies': rows, 'limits': {'start': 0, 'end': len(rows), 'total': total}}
+            with patch.object(content, '_rows', return_value=discovery), patch.object(content, 'request', return_value=result):
+                self.assertIsNone(content.matched_reference('movie', row))
+                self.assertEqual(content.open_item({'kind': 'movie', 'title': 'Namesake', 'year': 2024}, 'play'),
+                                 'This media is missing or could not be matched.')
