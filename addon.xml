@@ -1,15 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<addon id="skin.tessera" version="0.8.6" name="Tessera" provider-name="Tessera contributors">
+<addon id="skin.tessera" version="0.8.7" name="Tessera" provider-name="Tessera contributors">
     <requires>
         <import addon="xbmc.gui" version="5.17.0"/>
-        <import addon="script.tessera.layout" version="0.8.6"/>
+        <import addon="script.tessera.layout" version="0.8.7"/>
     </requires>
     <extension point="xbmc.gui.skin" debugging="false">
         <res width="1920" height="1080" aspect="16:9" default="true" folder="xml"/>
     </extension>
     <extension point="xbmc.addon.metadata">
-        <summary lang="en_GB">A customizable tiled home screen for Kodi</summary>
+        <summary lang="en_GB">ALPHA: A customizable tiled home screen for Kodi 21 Omega</summary>
         <description lang="en_GB">Your media, your mosaic
+
+This is the initial public ALPHA for Kodi 21 Omega. It requires the Tessera Home companion add-on.
 
 Arrange your Kodi home with a directional remote. Create pages of shortcuts, local media, widgets and decorative tiles while keeping Kodi's standard library windows and dialogs.</description>
         <platform>all</platform>

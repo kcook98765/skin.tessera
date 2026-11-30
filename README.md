@@ -6,13 +6,22 @@ Your media, your mosaic
 
 Tessera turns Kodi Home into a set of pages you can arrange with a directional remote. Put movies, shows, music, favourites, shortcuts and widgets on your own tiles. Kodi's library, playback controls and settings still open in the usual windows. The companion add-on, **Tessera Home**, provides the tile editor and saves layouts in the active Kodi profile.
 
-## Install on Kodi 21.3 Omega
+**Tessera 0.8.7 is the initial public ALPHA for Kodi 21 Omega.** It is experimental; see [compatibility and help](#compatibility-and-help) before using it on your everyday profile.
 
-1. Download **[Tessera Home companion ZIP](https://github.com/kcook98765/script.tessera.layout/archive/refs/heads/main.zip)** first, then the **[Tessera skin ZIP](https://github.com/kcook98765/skin.tessera/archive/refs/heads/main.zip)**. Use both archives as downloaded. Put them somewhere Kodi can browse.
-2. In Kodi, open **Add-ons → Install from zip file**. If Kodi asks you to enable **Unknown sources**, enable it for these ZIPs and restore your previous setting afterward. Install the **companion first**, then the **skin**. Tessera 0.8.6 requires Tessera Home 0.8.6 or newer.
+## Install on Kodi 21 Omega
+
+1. Follow the [kcook-lab-repo README](https://github.com/kcook98765/kcook-lab-repo#readme) to install the repository ZIP from the [stable Pages index](https://kcook98765.github.io/kcook-lab-repo/).
+2. In Kodi, open **Add-ons → Install from repository → kcook-lab-repo → Look and feel → Skin → Tessera** and choose **Install**. Kodi installs the required **Tessera Home** companion from the catalog with the skin. Tessera 0.8.7 requires Tessera Home 0.8.7 or newer.
 3. Open **Settings → Interface → Skin**, select **Tessera**, then choose **Yes** to keep it. Return to Home to open Tessera. If you see the fallback Home screen, choose **Open Tessera**.
 
 To switch back, select **Estuary** from the same skin settings. Switching skins keeps your saved layout. To turn off Tessera's startup image, open **Skin settings → General → Show Tessera startup splash**.
+
+### Alternative: Download ZIP from `main`
+
+1. Download the **[Tessera Home companion ZIP](https://github.com/kcook98765/script.tessera.layout/archive/refs/heads/main.zip)** first, then the **[Tessera skin ZIP](https://github.com/kcook98765/skin.tessera/archive/refs/heads/main.zip)**. Use both archives as downloaded and put them somewhere Kodi can browse.
+2. In Kodi, open **Add-ons → Install from zip file**. If prompted, enable **Unknown sources** for these ZIPs and restore your previous setting afterward. Install the **companion first**, then the **skin**, and activate Tessera as above.
+
+The catalog distributes the paired Omega ALPHA builds. The `main` ZIPs follow the moving development branches and can change independently. Candidate tags are fixed snapshots; `candidate/0.8.6` is the frozen baseline before the public ALPHA.
 
 ## Using Tessera
 
@@ -37,13 +46,14 @@ Browse the [full skin gallery](resources/screenshots), [more editor screenshots]
 
 ## Compatibility and help
 
-The main branches carry Tessera development builds. The [Tessera Home companion repository](https://github.com/kcook98765/script.tessera.layout) documents its responsibilities and compatibility.
+The [Tessera Home companion repository](https://github.com/kcook98765/script.tessera.layout) documents the layout editor and its compatibility.
 
 - The 0.8.5 baseline was qualified in Kodi 21.3 Omega. Version 0.8.6 reorganizes how the add-ons are packaged and keeps the same skin behavior and visuals.
-- Kodi 22 Piers had static checks only; running Tessera in Piers has not been verified.
-- Physical devices and remotes, including Android TV, NVIDIA Shield, LibreELEC and HDMI-CEC, have not been tested. Use a local Kodi profile for layout storage.
+- Kodi 22 Piers is outside this ALPHA's scope. Earlier checks were static only; running Tessera in Piers has not been verified.
+- Physical devices and remotes, including Android TV, NVIDIA Shield, LibreELEC and HDMI-CEC, have not been tested. Test with a local Kodi profile and back it up before experimenting.
+- Live TV and PVR use inherited Estuary windows. Live PVR setups and workflows have not been qualified for this ALPHA.
 
-Report reproducible problems on the [Tessera issues page](https://github.com/kcook98765/skin.tessera/issues). Include your Kodi version, platform, installed Tessera versions, and the steps to reproduce the problem.
+Report reproducible skin and companion problems on the [Tessera issues page](https://github.com/kcook98765/skin.tessera/issues). Include your Kodi version, platform or device, both installed Tessera versions, and the steps to reproduce the problem.
 
 ## Credits and licenses
 
