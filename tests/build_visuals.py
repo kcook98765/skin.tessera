@@ -301,10 +301,7 @@ def window_tree():
     label(controls, 96, 951, 370, 70, info("Mode"), "font20_title", MINT)
     label(controls, 478, 951, 1346, 70, info("Hint"), "font12", PALE)
     splash = image(controls, 0, 0, 1920, 1080, info('StartupOverlay'), aspect='keep')
-    splash.find('texture').set('background', 'true')
     tag(splash, 'visible', '!String.IsEmpty(Window.Property(Tessera.StartupOverlay)) + !Player.HasMedia')
-    # Render-side backstop if initial launcher work stalls the script pump.
-    tag(splash, 'animation', 'WindowOpen', effect='fade', start='100', end='0', delay='1200', time='1')
     return ET.ElementTree(window)
 
 

@@ -29,7 +29,7 @@ def main():
         return
     home.setProperty("TesseraActive", "true")
     try:
-        startup_until = claim_startup(home) if auto else None
+        startup_claimed = auto and claim_startup(home)
         addon = xbmcaddon.Addon()
         profile = Path(xbmcvfs.translatePath(addon.getAddonInfo("profile")))
         root = Path(xbmcvfs.translatePath(addon.getAddonInfo("path")))
@@ -38,7 +38,7 @@ def main():
             return
         caller = xbmcgui.getCurrentWindowId()
         last_key = home.getProperty('Tessera.ReturnKey')
-        target = run_window(str(root), CanvasStore(profile), last_key, auto, startup_until)
+        target = run_window(str(root), CanvasStore(profile), last_key, auto, startup_claimed)
         if target in BY_KEY and xbmcgui.getCurrentWindowId() == caller:
             # Keep the guard until Kodi has processed the handoff. This wait is
             # on the script thread after the XML exits, never inside onClick.

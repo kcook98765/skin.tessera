@@ -24,6 +24,7 @@ STARTUP_TOKEN = 'Tessera.Startup'
 STARTUP_OVERLAY = 'Tessera.StartupOverlay'
 STARTUP_IMAGE = 'special://skin/resources/splash.png'
 STARTUP_SECONDS = 1.2
+STARTUP_DISMISS_ACTIONS = {*DIRECTIONS, 7, *BACK_ACTIONS}
 
 
 def profile():
@@ -243,12 +244,11 @@ class TesseraWindow(xbmcgui.WindowXML):
     def onClick(self, controlId):
         # Omega dispatches native button click *before* onAction. Keep the hit
         # for pointer activation; remote Select is consumed just once below.
-        self.startup_input = True
         self.clicked = controlId
 
     def onAction(self, action):
         code = action.getId()
-        if code:
+        if code in STARTUP_DISMISS_ACTIONS:
             self.startup_input = True
         if code in DIRECTIONS:
             self.events.append(('direction', DIRECTIONS[code]))
@@ -271,14 +271,14 @@ def startup_blocked():
 
 def claim_startup(home):
     if home.getProperty(STARTUP_TOKEN) != 'pending':
-        return None
+        return False
     # Keep a session marker on native Home, across launcher closes/reloads.
     # Spend it even when disabled or playing so a later Home cannot replay it.
     home.setProperty(STARTUP_TOKEN, 'spent')
-    return None if startup_blocked() else monotonic() + STARTUP_SECONDS
+    return not startup_blocked()
 
 
-def run_window(addon_path, store, return_key='', auto=False, startup_until=None):
+def run_window(addon_path, store, return_key='', auto=False, startup_claimed=False):
     monitor = xbmc.Monitor()
     window = TesseraWindow(XML, addon_path, 'Default', '1080i')
     window.events = deque()
@@ -290,20 +290,19 @@ def run_window(addon_path, store, return_key='', auto=False, startup_until=None)
     marker = uuid4().hex
     if auto and not auto_allowed():
         return None
-    if (auto and startup_until is not None and not ui.grid.page.grid.reduced_motion
-            and not startup_blocked() and xbmcvfs.exists(STARTUP_IMAGE) and monotonic() < startup_until):
-        window.setProperty(STARTUP_OVERLAY, STARTUP_IMAGE)
-    else:
-        startup_until = None
     window.show()
     active = xbmcgui.getCurrentWindowId()
     window.setProperty('Tessera.Launcher', marker)
     if xbmcgui.Window(active).getProperty('Tessera.Launcher') != marker:
-        if startup_until is not None:
-            window.clearProperty(STARTUP_OVERLAY)
         return None
     ui.owns_window = lambda: xbmcgui.getCurrentWindowId() == active
+    startup_until = None
     try:
+        if (auto and startup_claimed and not ui.grid.page.grid.reduced_motion and not window.startup_input
+                and not startup_blocked() and xbmcvfs.exists(STARTUP_IMAGE) and ui.owns_window()):
+            # Xbmcgui loads the XML during show(); publish only once that window owns the foreground.
+            window.setProperty(STARTUP_OVERLAY, STARTUP_IMAGE)
+            startup_until = monotonic() + STARTUP_SECONDS
         deadline = monotonic() + 8
         while not ui.done and not monitor.abortRequested():
             if xbmcgui.getCurrentWindowId() != active:

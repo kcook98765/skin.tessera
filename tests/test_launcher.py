@@ -62,8 +62,9 @@ class LauncherTests(unittest.TestCase):
         self.core.executebuiltin.side_effect = dispatch
         run = Mock(return_value='settings')
         self.entry(run, [])
-        root, store, key, auto, startup_until = run.call_args.args
-        self.assertEqual((root, store.default, key, auto, startup_until), (str(ADDON), FACTORY, 'videos', False, None))
+        root, store, key, auto, startup_claimed = run.call_args.args
+        self.assertEqual((root, store.default, key, auto, startup_claimed),
+                         (str(ADDON), FACTORY, 'videos', False, False))
         self.assertNotIn('TesseraActive', self.props)
         self.core.executebuiltin.assert_called_once()
         def switched(*args):
@@ -87,18 +88,17 @@ class LauncherTests(unittest.TestCase):
         self.props[token] = 'pending'
         run = Mock()
         self.entry(run, [])
-        self.assertIsNone(run.call_args.args[-1])
+        self.assertFalse(run.call_args.args[-1])
         self.foreground = 10025
         self.entry(run, ['auto'])
         self.assertEqual(run.call_count, 1)
         self.assertEqual(self.props[token], 'pending')
         self.foreground = 10000
-        with patch.object(self.api, 'monotonic', return_value=10):
-            self.entry(run, ['auto'])
-        self.assertEqual(run.call_args.args[-1], 11.2)
+        self.entry(run, ['auto'])
+        self.assertTrue(run.call_args.args[-1])
         self.assertEqual(self.props[token], 'spent')
         self.entry(run, ['auto'])
-        self.assertIsNone(run.call_args.args[-1])
+        self.assertFalse(run.call_args.args[-1])
 
     def test_playback_and_disable_each_spend_startup_without_showing_it(self):
         for condition in ('Player.HasMedia', 'Skin.HasSetting(Tessera.DisableStartupSplash)'):
@@ -107,25 +107,39 @@ class LauncherTests(unittest.TestCase):
                 self.core.getCondVisibility.side_effect = lambda query: condition in query
                 run = Mock()
                 self.entry(run, ['auto'])
-                self.assertIsNone(run.call_args.args[-1])
+                self.assertFalse(run.call_args.args[-1])
                 self.core.getCondVisibility.side_effect = None
                 self.entry(run, ['auto'])
-                self.assertIsNone(run.call_args.args[-1])
+                self.assertFalse(run.call_args.args[-1])
 
-    def startup_pump(self, steps, *, reduced=False, asset=True, now=10, until=11.2):
+    def startup_pump(self, steps, *, reduced=False, asset=True, show_action=0):
         window = self.api.TesseraWindow()
         props = {}
-        window.setProperty = props.__setitem__
+        self.now = 0
+        visible = lambda: self.api.STARTUP_OVERLAY in props
+
+        def show():
+            self.assertFalse(visible())
+            self.now = 3  # Simulate XML loading taking longer than the visibility budget.
+            self.foreground = 13000
+            window.onAction(SimpleNamespace(getId=lambda: show_action))
+
+        def set_property(key, value):
+            if key == self.api.STARTUP_OVERLAY:
+                self.assertEqual(self.foreground, 13000)
+                self.now += 0.5  # The deadline must start after the property call completes.
+                self.assigned_at = self.now
+            props[key] = value
+
+        window.setProperty = set_property
         window.clearProperty = lambda key: props.pop(key, None)
         window.getProperty = lambda key: props.get(key, '')
-        window.show = lambda: setattr(self, 'foreground', 13000)
+        window.show = show
         window.close = lambda: setattr(self, 'foreground', 10000)
         self.gui.Window.side_effect = lambda id_: self.home if id_ == 10000 else window
         self.api.xbmcvfs.exists.return_value = asset
         book = Book.from_grid(replace(FACTORY, reduced_motion=reduced))
         ui = Mock(done=False, scene=None, grid=SimpleNamespace(page=book.page))
-        self.now = now
-        visible = lambda: self.api.STARTUP_OVERLAY in props
         samples = []
         monitor = self.core.Monitor.return_value
         monitor.abortRequested.side_effect = [False] * (len(steps) + 1) + [True, True]
@@ -141,31 +155,42 @@ class LauncherTests(unittest.TestCase):
         with patch.object(self.api, 'Launcher', return_value=ui), \
                 patch.object(self.api, 'TesseraWindow', return_value=window), \
                 patch.object(self.api, 'monotonic', side_effect=lambda: self.now):
-            self.api.run_window(str(ADDON), Mock(), auto=True, startup_until=until)
+            self.api.run_window(str(ADDON), Mock(), auto=True, startup_claimed=True)
         self.assertFalse(visible())
         return samples, ui.handle
 
     def test_startup_dismisses_before_delivering_first_navigation_action(self):
-        samples, handle = self.startup_pump([lambda window: window.onAction(SimpleNamespace(getId=lambda: 2))])
-        self.assertEqual(samples, [True, False])
-        handle.assert_called_once_with('direction', 'right')
+        for code, event in [(2, ('direction', 'right')), (7, ('select', None)), (92, ('back', None))]:
+            with self.subTest(code=code):
+                samples, handle = self.startup_pump([
+                    lambda window: window.onAction(SimpleNamespace(getId=lambda: code))])
+                self.assertEqual(samples, [True, False])
+                handle.assert_called_once_with(*event)
 
-    def test_startup_dismisses_on_action_outside_launcher_navigation(self):
-        samples, handle = self.startup_pump([lambda window: window.onAction(SimpleNamespace(getId=lambda: 55))])
-        self.assertEqual(samples, [True, False])
+    def test_unsolicited_mouse_motion_and_unhandled_actions_leave_splash_visible(self):
+        samples, handle = self.startup_pump([
+            lambda window: window.onAction(SimpleNamespace(getId=lambda: 107)),
+            lambda window: window.onAction(SimpleNamespace(getId=lambda: 55)),
+        ], show_action=107)
+        self.assertEqual(samples, [True, True, True])
         handle.assert_not_called()
 
-    def test_startup_expires_and_playback_start_does_not_reappear_after_stop(self):
-        samples, _ = self.startup_pump([lambda _: setattr(self, 'now', 11.2)])
-        self.assertEqual(samples, [True, False])
+    def test_startup_deadline_starts_after_splash_is_assigned(self):
+        samples, _ = self.startup_pump([
+            lambda _: setattr(self, 'now', self.assigned_at + 1.19),
+            lambda _: setattr(self, 'now', self.assigned_at + 1.2),
+        ])
+        self.assertEqual(samples, [True, True, False])
+
+    def test_startup_does_not_reappear_after_playback_stops(self):
         samples, _ = self.startup_pump([
             lambda _: setattr(self.core.getCondVisibility, 'return_value', True),
             lambda _: setattr(self.core.getCondVisibility, 'return_value', False),
         ])
         self.assertEqual(samples, [True, False, False])
 
-    def test_no_overlay_for_reduced_motion_missing_asset_or_expired_handoff(self):
-        for options in ({'reduced': True}, {'asset': False}, {'now': 11.2}):
+    def test_no_overlay_for_reduced_motion_missing_asset_or_input_during_show(self):
+        for options in ({'reduced': True}, {'asset': False}, {'show_action': 2}):
             with self.subTest(options=options):
                 samples, _ = self.startup_pump([], **options)
                 self.assertEqual(samples, [False])
@@ -175,7 +200,9 @@ class LauncherTests(unittest.TestCase):
         store = Mock()
         store.load.return_value = Book.from_grid(FACTORY), ''
         with patch.object(self.api, 'TesseraWindow', return_value=window):
-            self.assertIsNone(self.api.run_window(str(ADDON), store))
+            self.assertIsNone(self.api.run_window(str(ADDON), store, auto=True, startup_claimed=True))
+        self.assertEqual(window.setProperty.call_count, 1)
+        self.assertEqual(window.setProperty.call_args.args[0], 'Tessera.Launcher')
         window.close.assert_not_called()
 
     def test_optional_destinations_report_missing_provider_or_backend(self):
