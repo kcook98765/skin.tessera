@@ -1,5 +1,7 @@
 # Visual refinement, living media and contextual creation
 
+> **Historical design note.** This documents Tessera's development under its internal working name, Mosaic. See the [current Tessera design guide](TESSERA-DESIGN.md).
+
 ## Remote use
 
 - **Edit Home → Canvas → Add page** opens four creation routes. Start empty, select a template, generate from local media, or duplicate an existing page. Templates include Cinema showcase, Media wall, Music collection, Television dashboard, Minimalist, and Clock, music and pictures. Mosaic previews the resulting page on the real canvas. Select saves it, and Back restores the previous page. A template creates a normal editable page.

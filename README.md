@@ -2,7 +2,7 @@
 
 ![Tessera — Your media, your mosaic](skin.tessera/resources/fanart.jpg)
 
-Tessera is experimental software. This branch builds the paired 0.8.1 candidate for Kodi 21.3 Omega. See [Compatibility and platform limits](#compatibility-and-platform-limits) for tested configurations.
+Tessera is experimental software. This branch builds the paired 0.8.2 candidate for Kodi 21.3 Omega. See [Compatibility and platform limits](#compatibility-and-platform-limits) for tested configurations.
 
 Tessera is a television home screen you can arrange using a directional remote. Put shortcuts, local media, people, widgets and decorative tiles on your own pages. Open **Edit Home** to pick up a tile and move it on the same page or carry it to the next. Tessera uses Kodi's library, native dialogs and standard windows.
 
@@ -22,8 +22,8 @@ These 1280 × 720 screenshots are from native Kodi Lab sessions on Kodi 21.3 Ome
 
 ## Install on Kodi 21.3 Omega
 
-1. Copy both ZIPs from `dist/tessera-0.8.1/` to a location Kodi can browse. Their SHA-256 checksums are in the same folder. To create them from source, see [Build locally](#build-locally).
-2. In Kodi, open **Add-ons → Install from zip file**. Install `script.tessera.layout-0.8.1.zip` first and `skin.tessera-0.8.1.zip` second. Review Kodi's normal local ZIP confirmation if it appears.
+1. Copy both ZIPs from `dist/tessera-0.8.2/` to a location Kodi can browse. Their SHA-256 checksums are in the same folder. To create them from source, see [Build locally](#build-locally).
+2. In Kodi, open **Add-ons → Install from zip file**. Install `script.tessera.layout-0.8.2.zip` first and `skin.tessera-0.8.2.zip` second. Review Kodi's normal local ZIP confirmation if it appears.
 3. Open **Settings → Interface → Skin**, select **Tessera**, and choose **Yes** to keep it.
 4. Return to Home to open Tessera. The underlying Home also has **Open Tessera** and **Settings** buttons.
 
@@ -33,9 +33,11 @@ You can return to Estuary from **Settings → Interface → Skin**. Tessera's sa
 
 ### Layout data and Mosaic migration
 
+Mosaic was Tessera's original internal working name. The same contributor renamed the project before public release. The migration instructions use the names shown in those older builds.
+
 Tessera saves a separate layout in each Kodi profile. Back up the active profile before moving devices or rolling back. To copy a Mosaic 0.5.2 layout, switch to that Kodi profile and open **Edit Home → Canvas → Import Mosaic layout** before saving any Tessera edits. Review the page and tile counts, then confirm with Select or cancel with Back. Import leaves the original Mosaic data in place. [Migration and rollback](docs/TESSERA-MIGRATION.md)
 
-To use **Add to Tessera**, select the Tessera skin, then disable **Mosaic Home** (`script.mosaic.layout`) under **My add-ons → Program add-ons**. If Kodi reports that the old skin depends on it, disable the inactive Mosaic skin first. Keep the Mosaic profile data. To switch back, re-enable the old companion and skin and select Mosaic again.
+To use **Add to Tessera**, select the Tessera skin, then disable **Mosaic Home** (`script.mosaic.layout`) under **My add-ons → Program add-ons**. If Kodi reports that the old skin depends on it, disable the inactive Mosaic skin first. Keep the legacy add-on data in the Kodi profile. To switch back, re-enable the old companion and skin and select Mosaic again.
 
 ## Directional remote guide
 

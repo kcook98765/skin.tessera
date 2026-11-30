@@ -1,5 +1,7 @@
 # Rendering and interaction research
 
+> **Historical research note.** This records early research for Tessera under its internal working name, Mosaic. See the [current Tessera design guide](TESSERA-DESIGN.md).
+
 ## Kodi implementation choices
 
 | Approach | Fit for Mosaic | Evidence |

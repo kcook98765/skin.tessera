@@ -1,6 +1,6 @@
 # Tessera local sources and page appearance
 
-Tessera keeps its canvas per Kodi profile in `special://profile/addon_data/script.tessera.layout/canvas-v5.json`. A page has a stable identity, a logical 4 × 4 grid, remembered focus, a background and default appearance. Each tile stores its identity, rectangle, content, action and explicit appearance overrides. Source lookups use the current Kodi profile. The original Mosaic media-provider key remains valid for existing identifiers.
+Tessera keeps its canvas per Kodi profile in `special://profile/addon_data/script.tessera.layout/canvas-v5.json`. A page has a stable identity, a logical 4 × 4 grid, remembered focus, a background and default appearance. Each tile stores its identity, rectangle, content, action and explicit appearance overrides. Source lookups use the current Kodi profile. The legacy `mosaic` media-provider key remains valid for existing identifiers.
 
 | Source | Stored content and action |
 | --- | --- |
