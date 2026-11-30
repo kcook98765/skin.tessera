@@ -1,0 +1,11 @@
+/.gitattributes export-ignore
+/.github export-ignore
+/.gitignore export-ignore
+/AGENTS.md export-ignore
+/requirements-dev.txt export-ignore
+/tests export-ignore
+/tools export-ignore
+/docs/ARCHITECTURE.md export-ignore
+/docs/DEVELOPMENT.md export-ignore
+/docs/PHYSICAL-DEVICE-CHECKLIST.md export-ignore
+/docs/brand/README.md export-ignore

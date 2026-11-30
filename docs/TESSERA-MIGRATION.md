@@ -1,8 +1,8 @@
 # Install Tessera and import a Mosaic layout
 
-Mosaic was Tessera's internal working name before public release. The 0.5.2 builds used the display names **Mosaic** (`skin.mosaic`) and **Mosaic Home** (`script.mosaic.layout`).
+Mosaic was an earlier name for Tessera. Version 0.5.2 used the display names **Mosaic** (`skin.mosaic`) and **Mosaic Home** (`script.mosaic.layout`).
 
-Tessera installs under two new Kodi add-on identifiers. Install the `script.tessera.layout` ZIP first and the `skin.tessera` ZIP second. Open **Settings → Interface → Skin**, select **Tessera**, and choose **Yes** to keep it.
+Follow the [installation guide](../README.md#install-on-kodi-213-omega) to install Tessera Home first, then install and activate the skin.
 
 ## Bring across a Mosaic 0.5.2 layout
 
