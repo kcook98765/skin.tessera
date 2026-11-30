@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from datetime import datetime
 from functools import lru_cache
-from math import isfinite
 from random import choice
 from time import monotonic
 from typing import NamedTuple
@@ -166,13 +165,17 @@ def _art(row):
     values = art if isinstance(art, dict) else {}
     image = next((values[key] for key in ("poster", "thumb", "tvshow.poster", "fanart")
                   if isinstance(values.get(key), str) and values[key]), "")
-    return image, values.get("fanart") or "", values.get("clearlogo") or ""
+    fanart, clearlogo = (values.get(key) for key in ("fanart", "clearlogo"))
+    return image, fanart if isinstance(fanart, str) else "", clearlogo if isinstance(clearlogo, str) else ""
 
 
 def _view(kind, row):
     detail = []
     if kind == "episode":
-        detail.extend((text(row.get("showtitle")), f"S{row.get('season', 0):02} E{row.get('episode', 0):02}"))
+        season, episode = (_integer(row.get(key)) for key in ("season", "episode"))
+        detail.append(text(row.get("showtitle")))
+        if season is not None and episode is not None:
+            detail.append(f"S{season:02} E{episode:02}")
     elif _integer(row.get("year")):
         detail.append(str(row["year"]))
     if kind == "tvshow":
@@ -181,7 +184,7 @@ def _view(kind, row):
         if total is not None and watched is not None:
             detail.append(f"{max(0, total - watched)} unwatched")
     rating = row.get("rating")
-    if isinstance(rating, (int, float)) and isfinite(rating) and 0 < rating <= 10:
+    if type(rating) in (int, float) and 0 < rating <= 10:
         detail.append(f"{rating:.1f}/10")
     resumed = int(resume_seconds(row.get("resume")))
     if resumed:
@@ -219,9 +222,12 @@ def _associated(kind, name):
 def choices(kind):
     """Return a serializable reference for each visible item in the picker."""
     if kind in CATALOG:
-        rows = sorted(_rows(kind), key=lambda row: _title(row).casefold())
-        return [(_view(kind, row).title + (" · " + _view(kind, row).detail if _view(kind, row).detail else ""),
-                 _reference(kind, row)) for row in rows if _title(row)][:PICK_LIMIT]
+        rows = sorted((row for row in _rows(kind) if _title(row)), key=lambda row: _title(row).casefold())
+        entries = []
+        for row in rows[:PICK_LIMIT]:
+            view = _view(kind, row)
+            entries.append((" · ".join(filter(None, (view.title, view.detail))), _reference(kind, row)))
+        return entries
     if kind in PEOPLE or kind in COLLECTIONS:
         field = PEOPLE.get(kind) or COLLECTIONS[kind]
         names = {name.casefold(): name for source in ("movie", "tvshow", "episode")
@@ -255,7 +261,8 @@ def _dynamic(kind):
     if kind == "now-playing":
         return View("Now Playing", "PLAYER", text(xbmc.getInfoLabel("Player.Title")) or "Nothing is playing.")
     if kind == "next-episode":
-        rows = sorted(_rows("episode"), key=lambda row: (row.get("season", 0), row.get("episode", 0)))
+        rows = sorted(_rows("episode"), key=lambda row: (_integer(row.get("season")) or 0,
+                                                       _integer(row.get("episode")) or 0))
         watched = {row.get("showtitle") for row in rows if row.get("playcount")}
         next_item = next((row for row in rows if row.get("showtitle") in watched and not row.get("playcount")), None)
         return _view("episode", next_item)._replace(section="NEXT EPISODE") if next_item else View("Next Episode", "LIBRARY", "No in-progress series.")

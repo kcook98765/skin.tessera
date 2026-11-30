@@ -11,7 +11,7 @@ from .kodi_content import request
 
 PACK = re.compile(r"resource\.images\.[a-z0-9.]+")
 PART = re.compile(r"[a-zA-Z0-9_ .()~-]{1,96}")
-EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+EXTENSIONS = {".jpg", ".png"}
 MAX_CHOICES = 160
 MAX_PACKS = 32
 
@@ -30,7 +30,7 @@ def available(uri):
 
 
 def choices():
-    result = request("Addons.GetAddons", {"type": "kodi.resource.images", "enabled": True,
+    result = request("Addons.GetAddons", {"type": "kodi.resource.images", "enabled": True, "installed": True,
                                          "properties": ["name"],
                                          "limits": {"start": 0, "end": MAX_PACKS}})
     rows = result.get("addons", []) if isinstance(result, dict) else []
