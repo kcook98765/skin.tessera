@@ -13,6 +13,7 @@ from zlib import crc32
 
 MAX_BYTES = 12 * 1024 * 1024
 MAX_PIXELS = 16 * 1024 * 1024
+MAX_PROFILE_BYTES = 256 * 1024 * 1024
 _ID = re.compile(r'[0-9a-f]{64}\.(?:png|jpg)')
 _SPECIAL = ('special://profile/', 'special://masterprofile/', 'special://home/', 'special://temp/')
 _PNG = b'\x89PNG\r\n\x1a\n'
@@ -195,10 +196,12 @@ class ArtworkStore:
         """Bounded lookup on explicit picker entry, never during rendering."""
         try:
             with os.scandir(self._directory()) as entries:
-                ids = sorted(entry.name for entry in islice(entries, 256) if valid_id(entry.name))
+                recent = [(entry.stat(follow_symlinks=False).st_mtime_ns, entry.name)
+                          for entry in islice(entries, 256) if valid_id(entry.name)]
         except OSError:
             return []
-        return list(islice(((key, path) for key in ids if (path := self.resolve(key))), 48))
+        return list(islice(((key, path) for _, key in sorted(recent, reverse=True)
+                            if (path := self.resolve(key))), 48))
 
     def publish(self, pending):
         """Publish a complete file without overwriting an existing endpoint."""
@@ -222,6 +225,15 @@ class ArtworkStore:
             pass
         else:
             return
+        remaining = MAX_PROFILE_BYTES - len(data)
+        if remaining < 0:
+            raise ValueError('This Kodi profile has reached its Tessera artwork storage limit.')
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                if valid_id(entry.name) and entry.is_file(follow_symlinks=False):
+                    remaining -= entry.stat(follow_symlinks=False).st_size
+                    if remaining < 0:
+                        raise ValueError('This Kodi profile has reached its Tessera artwork storage limit.')
         # A same-directory hard link publishes only a completed file and never
         # replaces an existing name (including a symlink or a competing save).
         temporary = None

@@ -223,7 +223,9 @@ class Services:
 
     @staticmethod
     def browse_image(heading):
-        return xbmcgui.Dialog().browseSingle(2, heading, 'local')
+        start = 'special://profile/'
+        selected = xbmcgui.Dialog().browseSingle(2, heading, 'local', defaultt=start)
+        return '' if selected == start else selected
 
     @staticmethod
     def translate_path(path):

@@ -475,10 +475,10 @@ class TileScene:
         # Keep the installed resource *under* the focus layer: even a stale or
         # undecodable local metadata image can never black out the fallback.
         local = self.local(style.get('local_art'))
-        installed_pack = '' if local else self.pack(style)
+        installed_pack = self.pack(style)
         self.prop('Backdrop', local or installed_pack)
         self.prop('BackdropShade', self.shade(style['shade']))
-        focused = style['mode'] == 'focused' and not local
+        focused = style['mode'] == 'focused'
         layer = 'FocusStill' if reduced else 'FocusArt'
         if changed or focused != self.focused_background or layer != self.art_layer:
             self.focus_art, self.art_due = '', float('inf')
@@ -492,7 +492,7 @@ class TileScene:
                 self.focus_art = candidate
                 self.art_due = now + FOCUS_DELAY
         else:
-            if local or (style['mode'] == 'rotating' and not installed_pack):
+            if style['mode'] == 'rotating' and not installed_pack:
                 background_art = ''
             self.prop(layer, styles.local_image(background_art))
 

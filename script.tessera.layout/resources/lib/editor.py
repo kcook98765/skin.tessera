@@ -199,9 +199,7 @@ class Launcher:
             self.background_key, self.background_uri, self.background_due = identity, '', now
         if (self.editing and not changed) or now < self.background_due:
             return self.background_uri
-        if local:
-            self.background_due = float('inf')
-        elif mode == 'rotating':
+        if mode == 'rotating':
             self.background_uri = self.services.rotate_background(pack, self.background_uri)
             self.background_due = now + seconds
         elif mode == 'now-playing':
@@ -440,7 +438,7 @@ class Launcher:
             self.scene.invalidate_artwork()
         return pending.id
 
-    def local_background(self, style, heading):
+    def local_background(self, style, heading, page_background=False):
         current = style.get('local_art')
         labels = ['Browse for local image', 'Choose imported image']
         previews = [{'detail': 'PNG or JPEG · uses a copy in this Kodi profile'},
@@ -455,7 +453,12 @@ class Launcher:
             style.pop('local_art')
             return style
         image_id = self.import_artwork(heading) if item == 0 else self.choose_imported(current)
-        return {**style, 'local_art': image_id} if image_id else None
+        if image_id:
+            style['local_art'] = image_id
+            if page_background:
+                style['mode'] = 'static'
+            return style
+        return None
 
     def choose_imported(self, current):
         images = self.store.artwork.choices()
@@ -517,7 +520,7 @@ class Launcher:
             return {'scene': old['scene']} if background and 'scene' in old else {}
         if setting == 'Local image':
             heading = 'Local page background' if background else 'Local tile background'
-            return self.local_background(style, heading)
+            return self.local_background(style, heading, page_background=background)
         if setting == 'Foreground icon':
             return self.foreground_icon(style, tile_key)
         if setting == 'Resource image':
