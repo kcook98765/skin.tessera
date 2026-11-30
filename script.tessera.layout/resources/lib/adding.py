@@ -208,7 +208,9 @@ def choose_preview(book, ref, dialog, members, *, confirm=True, visual_choose=No
         background, defaults = ({}, {}) if new else (pages[dest].background, pages[dest].defaults)
         art = artwork(ref) if artwork else None
         previews = [options.preset_preview(styles.resolve(background, defaults, {'preset': p} if p else {}, ref),
-                                           art, default=p is None) for p in (None, *PRESETS)]
+                                            art, default=p is None, title=getattr(art, 'title', '') or title,
+                                            footprint=(2, 2) if generate else (1, 1), kind=ref['kind'])
+                    for p in (None, *PRESETS)]
         i = options.choice_index(visual_choose(caption, labels, previews, 0), len(labels))
     if i is None:
         return None

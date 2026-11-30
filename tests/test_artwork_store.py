@@ -87,6 +87,18 @@ class ArtworkTests(unittest.TestCase):
         self.assertFalse(self.store.artwork.directory.exists())
         self.assertEqual(other.load()[0], replace(book, wrap=True))
 
+    def test_profile_budget_leaves_the_saved_canvas_unchanged(self):
+        book, _ = self.store.load()
+        self.store.save(book)
+        before = self.store.path.read_bytes()
+        pending = art.PendingImage(str(MEDIA / 'tessera-movies.png'), lambda _: None)
+        self.addCleanup(pending.close)
+        candidate = book.update(replace(book.page, background={'local_art': pending.id}))
+        with patch.object(art, 'MAX_PROFILE_BYTES', 1), self.assertRaisesRegex(ValueError, 'storage limit'):
+            self.store.save_with_artwork(candidate, pending)
+        self.assertEqual(self.store.path.read_bytes(), before)
+        self.assertEqual(self.store.artwork.choices(), [])
+
     def test_disguised_truncated_oversized_and_link_endpoints_are_rejected(self):
         source = self.root / 'source.png'
         data = (MEDIA / 'tessera-movies.png').read_bytes()

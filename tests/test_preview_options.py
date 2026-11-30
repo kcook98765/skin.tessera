@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from urllib.parse import quote
 
 ADDON = Path(__file__).resolve().parents[1] / 'script.tessera.layout'
@@ -23,6 +23,16 @@ ACTOR = {'kind': 'actor', 'name': 'Sample actor'}
 
 
 class PayloadTests(unittest.TestCase):
+    def test_local_underlay_and_assigned_foreground_share_the_composed_sample(self):
+        local, foreground = '/local/imported.jpg', 'resource://resource.images.skinicons.example/dvd.png'
+        style = styles.resolve({}, {}, {'preset': 'poster', 'icon': foreground}, MOVIE)
+        tile = options.tile_preview(style, pack=local, assigned=foreground, footprint=(2, 2))['sample']
+        self.assertEqual((tile.photo, tile.foreground, tile.footprint, tile.role),
+                         (local, foreground, '2x2', 'trailing'))
+        preview = options.background_preview({'mode': 'focused'}, local=local, fanart='/local/fanart.jpg')
+        self.assertEqual((preview['sample'].underlay, preview['sample'].photo), (local, '/local/fanart.jpg'))
+        self.assertEqual(options.background_preview({'mode': 'static'}, local=local)['image'], local)
+
     def test_footprints_use_row_major_cells_and_keep_wide_and_tall_distinct(self):
         color = options.ACCENT_COLORS['mint']
         for size, filled in zip(FOOTPRINTS, ((0,), (0, 1), (0, 4), (0, 1, 4, 5))):
@@ -99,6 +109,54 @@ class PayloadTests(unittest.TestCase):
         self.assertIn('No artwork', preview['detail'])
         self.assertNotIn('image', preview)
 
+    def test_composed_presets_place_real_art_in_distinct_roles_on_the_current_footprint(self):
+        view = SimpleNamespace(title='Current media', section='MOVIE', detail='2020 · 92 min',
+                               fanart='/local/wide.jpg', clearlogo='/local/logo.png')
+        art = options.source_art(view, '/local/cover.jpg', lambda _: True)
+        cases = {
+            'card': ('trailing', '', art.cover, True, False),
+            'poster': ('poster-shelf', '', art.cover, False, False),
+            'portrait': ('leading', '', art.cover, False, False),
+            'compact': ('compact', '', art.cover, True, False),
+            'clearlogo': ('leading', '', art.clearlogo, True, False),
+            'showcase': ('open', art.fanart, '', True, True),
+            'poster-only': ('open', art.cover, '', True, True),
+            'typeset': ('open', '', '', True, False),
+        }
+        for preset, expected in cases.items():
+            with self.subTest(preset=preset):
+                style = styles.resolve({'scene': 'music'}, {}, {'preset': preset}, MOVIE)
+                sample = options.preset_preview(style, art, footprint=(1, 2))['sample']
+                self.assertEqual((sample.role, sample.photo, sample.foreground, sample.foreground_fit, sample.shelf),
+                                 expected)
+                self.assertEqual((sample.footprint, sample.title, sample.accent),
+                                 ('1x2', view.title, options.ACCENT_COLORS['rose']))
+                self.assertTrue(sample.base.endswith('tessera-card-plum.png'))
+        self.assertEqual(sample.ink, 'bar')
+
+    def test_finishing_samples_change_framing_shade_and_real_metadata_without_editing_style(self):
+        pack = 'resource://resource.images.example/back.jpg'
+        view = SimpleNamespace(title='Film', section='MOVIE', detail='2020', progress=0, status='in-progress')
+        art = options.source_art(view, '/local/cover.jpg', lambda _: True)
+        old = {'preset': 'progress', 'shade': 'soft', 'pack': pack}
+
+        def sample(key, value):
+            style = styles.resolve({}, {}, options.appearance_choice(old, key, value), MOVIE)
+            return options.tile_preview(style, art, option=key, pack=pack)['sample']
+
+        fit, crop = (sample('fit', value) for value in ('fit', 'crop'))
+        self.assertEqual((fit.photo, fit.foreground), (pack, art.cover))
+        self.assertTrue(fit.photo_fit and fit.foreground_fit)
+        self.assertFalse(crop.photo_fit or crop.foreground_fit)
+        self.assertTrue(fit.shade.endswith('tessera-shade-soft.png'))
+        self.assertTrue(sample('shade', None).shade.endswith('/tessera-shade.png'))
+        self.assertEqual(sample('shade', 'none').shade, '')
+        self.assertEqual((fit.section, fit.detail), ('IN PROGRESS · MOVIE', '0% · 2020'))
+        self.assertEqual(sample('indicators', False).detail, '2020')
+        hidden = sample('metadata', False)
+        self.assertEqual((hidden.title, hidden.section, hidden.detail), ('Film', '', ''))
+        self.assertEqual(old, {'preset': 'progress', 'shade': 'soft', 'pack': pack})
+
 
 class DestinationTests(unittest.TestCase):
     def setUp(self):
@@ -165,8 +223,106 @@ class DestinationTests(unittest.TestCase):
         self.dialog.yesno.assert_not_called()
         members.assert_not_called()
 
+    def test_add_preset_samples_use_the_selected_media_and_actual_subject_footprint(self):
+        art = options.source_art(SimpleNamespace(title='Resolved actor', detail='8 matches'),
+                                 '/local/portrait.png', lambda _: True)
+        artwork = Mock(return_value=art)
+        chooser = Mock(side_effect=[3, None])
+        members = Mock()
+        self.assertIsNone(adding.choose_preview(self.book, ACTOR, self.dialog, members,
+                                                visual_choose=chooser, artwork=artwork))
+        caption, labels, previews, selected = chooser.call_args_list[1].args
+        self.assertEqual((caption, selected), ('Subject tile appearance', 0))
+        self.assertEqual(labels, ['Use page default', *[name.title() for name in adding.PRESETS]])
+        preview = previews[labels.index('Portrait')]['sample']
+        self.assertEqual((preview.title, preview.detail, preview.footprint, preview.foreground),
+                         ('Resolved actor', '8 matches', '2x2', art.cover))
+        artwork.assert_called_once_with(ACTOR)
+        members.assert_not_called()
+
 
 class EditorSelectionTests(unittest.TestCase):
+    def test_finishing_choice_removes_only_the_selected_mask_and_stages_for_canvas_confirmation(self):
+        old = {'fit': 'crop', 'accent': 'ice'}
+        page = Page('home', 'Home', GridState((Tile(KEY, 0, 0, 2),)), focus=KEY, defaults={'fit': 'fit'},
+                    specs={KEY: {'content': MOVIE, 'appearance': old, 'action': 'info'}})
+        book = Book((page,), page.id)
+        store = Mock(load=Mock(return_value=(book, '')))
+        service = SimpleNamespace(choose=Mock(side_effect=[4, 6, 0]))
+        launcher = editor.Launcher(Mock(), store, MEDIA, service)
+        launcher.views[KEY] = SimpleNamespace(title='Sample film', art='/local/cover.jpg', detail='2020')
+
+        def choose(title, labels, previews, selected):
+            self.assertIs(launcher.grid.book, book)
+            self.assertFalse(launcher.grid.pending)
+            if title == 'Choose tile':
+                return 0
+            self.assertEqual((title, labels, selected), ('Artwork framing', ['Fit', 'Crop', 'Use default'], 1))
+            self.assertEqual([p['current'] for p in previews], [False, True, False])
+            self.assertEqual([p['sample'].foreground_fit for p in previews], [True, False, True])
+            self.assertEqual({p['sample'].footprint for p in previews}, {'2x1'})
+            return 2
+
+        service.visual_choose = choose
+        with patch.object(editor, '_image_exists', return_value=True):
+            launcher.tile_menu()
+        self.assertTrue(launcher.grid.pending)
+        self.assertEqual(launcher.grid.page.specs[KEY]['appearance'], {'accent': 'ice'})
+        self.assertIs(launcher.grid.saved, book)
+        store.save.assert_not_called()
+
+    def test_background_choices_use_stills_and_keep_original_mode_indices_and_editor_snapshot(self):
+        pack = 'resource://resource.images.example/first.jpg'
+        rotation = 'resource://resource.images.example/second.jpg'
+        page = Page('home', 'Home', GridState((Tile(KEY, 0, 0),)), focus=KEY,
+                    background={'scene': 'cinema', 'mode': 'rotating', 'pack': pack})
+        book = Book((page,), page.id)
+        store = Mock(load=Mock(return_value=(book, '')))
+        service = SimpleNamespace(choose=Mock(return_value=0), available=Mock(return_value=True),
+                                  player_art=Mock(return_value='/local/playing.jpg'), rotate_background=Mock())
+        launcher = editor.Launcher(Mock(), store, MEDIA, service)
+        launcher.views[KEY] = SimpleNamespace(fanart='/local/focused.jpg')
+        launcher.background_key = (page.id, 'rotating', pack, 60)
+        launcher.background_uri = rotation
+
+        def choose(title, labels, previews, selected):
+            self.assertEqual(title, 'Background source')
+            self.assertEqual(labels, ['Static background', 'Focused tile fanart', 'Rotating resource images',
+                                      'Now-playing artwork', 'Use default'])
+            self.assertEqual(selected, 2)
+            self.assertEqual([i for i, p in enumerate(previews) if p['current']], [2])
+            self.assertEqual([p['sample'].photo for p in previews],
+                             ['', '/local/focused.jpg', rotation, '/local/playing.jpg', '/local/focused.jpg'])
+            self.assertEqual({p['sample'].underlay for p in previews}, {pack})
+            self.assertIs(launcher.grid.book, book)
+            return 4
+
+        service.visual_choose = choose
+        with patch.object(editor, '_image_exists', return_value=True):
+            self.assertEqual(launcher.appearance(page.background, background=True), {'scene': 'cinema', 'pack': pack})
+        service.player_art.assert_called_once_with()
+        service.rotate_background.assert_not_called()
+        self.assertCountEqual([call.args[0] for call in service.available.call_args_list], [pack, rotation])
+        self.assertEqual(launcher.background_uri, rotation)
+        self.assertIs(launcher.grid.book, book)
+        store.save.assert_not_called()
+
+    def test_unavailable_background_sources_explain_theme_fallback_without_remote_probes(self):
+        page = Page('home', 'Home', GridState((Tile(KEY, 0, 0),)), focus=KEY, background={'scene': 'cinema'})
+        service = SimpleNamespace(player_art=Mock(return_value='https://example.invalid/playing.jpg'))
+        launcher = editor.Launcher(Mock(), Mock(load=Mock(return_value=(Book((page,), page.id), ''))), MEDIA, service)
+        launcher.views[KEY] = SimpleNamespace(fanart='image://https%3A%2F%2Fexample.invalid%2Fback.jpg/')
+        with patch.object(editor, '_image_exists') as exists:
+            previews = list(launcher.appearance_previews('mode', (*styles.BACKGROUND_ENUMS['mode'], None),
+                                                         page.background, True, None))
+        exists.assert_not_called()
+        self.assertEqual([p['current'] for p in previews], [False, False, False, False, True])
+        for preview in previews:
+            self.assertNotIn('image', preview)
+            self.assertIn('Amber theme backdrop', preview['detail'])
+            self.assertEqual(preview['sample'].shade, '')
+            self.assertTrue(preview['sample'].base.endswith('tessera-scene-cinema.png'))
+
     def test_visual_art_choice_leaves_the_existing_confirmation_in_control(self):
         page = Page('home', 'Home', GridState((Tile(KEY, 0, 0),)),
                     specs={KEY: {'content': MOVIE, 'appearance': {}, 'action': 'info'}}, focus=KEY)

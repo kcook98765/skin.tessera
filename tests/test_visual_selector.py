@@ -11,7 +11,8 @@ from xml.etree import ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'script.tessera.layout'))
 from resources.lib.content import Media
-from resources.lib.visual_selector import EMPTY_CELL, PROPERTY, Preview, Row, select, select_options
+from resources.lib.visual_selector import (EMPTY_CELL, PROPERTY, BackdropSample, Preview, Row, TileSample, select,
+                                           select_options)
 
 
 class Item:
@@ -98,6 +99,63 @@ class VisualSelectorTests(unittest.TestCase):
         self.assertEqual([item.properties[f'{PROPERTY}.Cell{i}'] for i in range(16)],
                          ['FF9DECD9'] + [EMPTY_CELL] * 15)
         self.assertNotIn(PROPERTY + '.Cell16', item.properties)
+
+    def test_composed_layers_are_row_local_and_current_marker_is_independent_of_focus(self):
+        still = BackdropSample(base='/media/base.png', underlay='/media/fallback.jpg',
+                               photo='/media/playing.jpg', shade='/media/soft.png')
+        tile = TileSample('2x1', 'leading', 'A [B] title', 'MOVIE', '2020', photo_fit=True,
+                          photo='https://example.invalid/remote.png', foreground='/media/cover.jpg', accent='FF9DECD9')
+        dialog = Mock(select=Mock(return_value=1))
+        previews = [{'detail': 'Active mode', 'sample': still, 'current': True, 'color': 'FF22313E'},
+                    {'detail': 'Candidate', 'sample': tile}, {'detail': 'Plain row'}]
+        self.assertEqual(select_options(dialog, 'Appearance', ['Still', 'Tile', 'Other'], previews, 0,
+                                        list_item=Item), 1)
+        current, candidate, plain = dialog.select.call_args.args[1]
+        self.assertEqual(current.labels, ('Still', 'Current · Active mode'))
+        self.assertEqual(candidate.labels, ('Tile', 'Candidate'))
+        self.assertEqual(dialog.select.call_args.kwargs['preselect'], 0)
+        self.assertEqual({key.removeprefix(PROPERTY + '.'): value for key, value in current.properties.items()
+                          if key != PROPERTY}, {'Color': 'FF22313E', 'Sample': 'backdrop', 'Base': still.base,
+                                              'Underlay': still.underlay, 'Photo': still.photo, 'Shade': still.shade})
+        for key, value in {'Sample': 'tile', 'Title': 'A (B) title', 'Foreground': tile.foreground,
+                           'Role': 'leading', 'Footprint': '2x1', 'PhotoFit': '1', 'Accent': tile.accent}.items():
+            self.assertEqual(candidate.properties[PROPERTY + '.' + key], value)
+        for key in ('Underlay', 'Photo', 'Layout'):
+            self.assertNotIn(PROPERTY + '.' + key, candidate.properties)
+        self.assertEqual(plain.properties, {PROPERTY: '1'})
+
+    def test_composed_sample_xml_is_passive_and_only_reachable_from_marked_details_preview(self):
+        xml = ET.parse(ROOT / 'skin.tessera/xml/Includes_DialogSelect.xml')
+        includes = {node.get('name'): node for node in xml.findall('include')}
+
+        def uses(node):
+            return {include.get('content') or include.text for include in node.iter('include')} - {node.text}
+
+        sample = 'TesseraVisualSelectSamples'
+        panel = 'TesseraVisualSelectPreview'
+        self.assertEqual([name for name, node in includes.items() if sample in uses(node)], [panel])
+        self.assertEqual([name for name, node in includes.items() if panel in uses(node)],
+                         ['DefaultDialogSelectLayout'])
+        self.assertEqual({name for name, node in includes.items() if 'TesseraVisualSelectTileSample' in uses(node)},
+                         {sample})
+        self.assertEqual({control.get('type') for name, node in includes.items()
+                          if name == sample or name.startswith(('TesseraVisualSelectTile', 'TesseraVisualSelectSample',
+                                                                 'TesseraVisualSelectFramedArt'))
+                          for control in node.iter('control')}, {'group', 'image', 'label'})
+        tile, backdrop = includes[sample].findall('control[@type="group"]')
+        self.assertIn(f'Container(6).ListItem.Property({PROPERTY}.Sample),tile', tile.findtext('visible'))
+        self.assertIn(f'Container(6).ListItem.Property({PROPERTY}.Sample),backdrop', backdrop.findtext('visible'))
+        geometry = [{p.get('name'): p.get('value') for p in item.findall('param')}
+                    for item in tile.findall('include')]
+        self.assertEqual([g['footprint'] for g in geometry], ['1x1', '2x1', '1x2', '2x2'])
+        self.assertGreater(int(geometry[2]['height']), int(geometry[0]['height']))
+        self.assertGreater(int(geometry[1]['width']), int(geometry[0]['width']))
+        for g in geometry:
+            self.assertEqual(int(g['trailing']) + int(g['rail']), int(g['width']))
+        self.assertEqual([node.get('value') for node in backdrop.findall(".//param[@name='layer']")],
+                         ['Base', 'Underlay', 'Photo', 'Shade'])
+        self.assertEqual([node.text for node in includes['TesseraVisualSelectFramedArt'].iter('aspectratio')],
+                         ['keep', 'scale'])
 
 
 class VisualSourceTests(unittest.TestCase):

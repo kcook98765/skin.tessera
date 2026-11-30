@@ -1,6 +1,7 @@
 """Read-only option previews for the native chooser; no Kodi calls or file I/O."""
 
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import unquote
 
@@ -9,12 +10,16 @@ from .canvas import Page
 from .canvasstore import pack_path
 from .grid import GridState, SIZE, Tile
 from .templates import TEMPLATES
+from .visual_selector import BackdropSample, TileSample
 
 
 # Flat samples of the shipped card textures, in Kodi AARRGGBB order.
 THEME_COLORS = {'navy': 'FF22313E', 'plum': 'FF583353', 'teal': 'FF1D504E',
                 'amber': 'FF5C4125', 'slate': 'FF3E4553'}
 ACCENT_COLORS = {name: 'FF' + rgb[1:].upper() for name, rgb in styles.ACCENTS.items()}
+MEDIA = Path(__file__).parent.parent / 'skins/Default/media'
+SOURCE_GLYPHS = {'favourite': 'favourites', 'favourites': 'favourites',
+                 'video-addon': 'addons', 'smart-playlist': 'movies'}
 EMPTY_CELLS = ('',) * (SIZE * SIZE)
 PRESET_DETAILS = {
     'card': 'Standard tile with a caption', 'poster': 'Large cover with a caption rail',
@@ -59,7 +64,9 @@ def trusted_image(uri, exists):
 def source_art(view, cover, exists):
     return SimpleNamespace(cover=trusted_image(cover, exists),
                            fanart=trusted_image(getattr(view, 'fanart', ''), exists),
-                           clearlogo=trusted_image(getattr(view, 'clearlogo', ''), exists))
+                           clearlogo=trusted_image(getattr(view, 'clearlogo', ''), exists),
+                           progress=getattr(view, 'progress', None),
+                           **{key: getattr(view, key, '') for key in ('title', 'section', 'detail', 'status')})
 
 
 def artwork_preview(style, art=None):
@@ -90,12 +97,129 @@ def artwork_preview(style, art=None):
     return {'detail': detail, 'color': THEME_COLORS[style['theme']], **({'image': image} if image else {})}
 
 
-def preset_preview(style, art=None, *, default=False):
-    preview = artwork_preview(style, art)
-    name = style['preset']
-    label = f'Inherits {name.title()} · ' if default else ''
-    preview['detail'] = label + PRESET_DETAILS[name] + ' · ' + preview['detail']
+def _texture(media, name, theme='navy'):
+    suffix = '' if theme == 'navy' else f'-{theme}'
+    return str(media / f'tessera-{name}{suffix}.png')
+
+
+def _shade(media, strength):
+    return '' if strength == 'none' else _texture(media, 'shade-soft' if strength == 'soft' else 'shade')
+
+
+def shade_detail(strength, has_photo):
+    if not has_photo:
+        return 'No local backdrop to shade'
+    return 'No shade' if strength == 'none' else f'{strength.title()} shade'
+
+
+def tile_preview(style, art=None, *, option='preset', title='', footprint=(1, 1), pack='',
+                 glyph='', kind='', assigned='', media=MEDIA):
+    """Use the canvas artwork roles with bounded selector-specific geometry."""
+    preset, theme = style['preset'], style['theme']
+    cover = getattr(art, 'cover', '')
+    glyph = glyph or (_texture(media, SOURCE_GLYPHS[kind]) if kind in SOURCE_GLYPHS else '')
+    photo, foreground, library_art = styles.artwork(style['art'], art, cover, glyph, pack)
+    shelf = preset in ('showcase', 'poster-only')
+    if shelf:
+        photo = photo or (foreground if library_art else '')
+        foreground, library_art = ('' if photo or library_art else foreground), False
+    if assigned or style.get('icon') == 'hidden':
+        foreground, library_art = assigned, False
+    percent, badge = styles.indicators(art, style)
+    section = getattr(art, 'section', '') if style['metadata'] else ''
+    detail = getattr(art, 'detail', '') if style['metadata'] else ''
+    if kind == 'spacer':  # as on the staged canvas, show an edit placeholder
+        title, photo, foreground, section, detail, percent, badge = 'Spacer', '', '', '', '', None, ''
+    title = title or getattr(art, 'title', '') or 'Tile sample'
+    width, height = footprint
+    role = 'open'
+    if foreground:
+        if preset == 'poster' and not assigned:
+            role = 'poster-shelf' if footprint == (1, 2) else 'poster'
+        elif preset in ('portrait', 'clearlogo'):
+            role = 'leading'
+        elif preset in ('compact', 'icon'):
+            role = 'compact'
+        else:
+            role = 'trailing'
+    sample = TileSample(
+        f'{width}x{height}', role, title, ' · '.join(filter(None, (badge, section))),
+        ' · '.join(filter(None, (f'{percent}%' if percent is not None else '', detail))),
+        base=_texture(media, 'card', theme), photo=photo, foreground=foreground,
+        shade=_shade(media, style['shade']) if photo else '',
+        accent='' if kind == 'spacer' else ACCENT_COLORS[style['accent']],
+        ink='bar' if preset == 'typeset' else 'dash' if preset in ('minimal', 'icon') and not section else 'tick',
+        photo_fit=style.get('fit') == 'fit',
+        foreground_fit=not library_art or style.get('fit', 'crop' if preset in ('portrait', 'poster') else 'fit') == 'fit',
+        shelf=shelf,
+    )
+    if option in ('preset', 'art'):
+        explanation = artwork_preview(style, art)['detail']
+        if option == 'preset':
+            explanation = PRESET_DETAILS[preset] + ' · ' + explanation
+    elif option == 'theme':
+        explanation = f'{theme.title()} tile base'
+    elif option == 'accent':
+        explanation = f'{style["accent"].title()} accent'
+    elif option == 'fit':
+        fit = sample.photo_fit if photo else sample.foreground_fit
+        explanation = ('Fit keeps the full image' if fit else 'Crop fills the artwork area') if (
+            photo or library_art) else 'No local artwork to frame; shortcut icons keep their shape'
+        if photo and library_art and sample.photo_fit != sample.foreground_fit:
+            explanation = 'Crop fills the backdrop; fit keeps the full foreground image'
+    elif option == 'shade':
+        explanation = shade_detail(style['shade'], bool(photo))
+    elif option == 'metadata':
+        explanation = ('Show available tile details' if section or detail else 'No tile details available in this sample'
+                       ) if style['metadata'] else 'Hide tile details and playback indicators'
+    else:  # indicators
+        explanation = ('Hide playback indicators' if not style['indicators'] else
+                       'Show metadata first to see playback indicators' if not style['metadata'] else
+                       'Show available playback status' if badge or percent is not None else
+                       'No playback status available in this sample')
+    image = photo or foreground
+    return {'detail': explanation, 'color': THEME_COLORS[theme], 'sample': sample,
+            **({'image': image} if image else {})}
+
+
+def preset_preview(style, art=None, *, default=False, **context):
+    preview = tile_preview(style, art, **context)
+    if default:
+        preview['detail'] = f'Inherits {style["preset"].title()} · ' + preview['detail']
     return preview
+
+
+def background_preview(background, *, pack='', fanart='', rotation='', player='', local='', media=MEDIA):
+    """Compose one still from existing local inputs, in canvas layer order."""
+    style = styles.background_style(background)
+    mode, theme = style['mode'], style['theme']
+    scene = style.get('scene')
+    if 'theme' in background or scene in (None, 'classic'):
+        base = _texture(media, 'back', theme)
+    else:
+        base = _texture(media, 'rule' if scene == 'plain' else f'scene-{scene}')
+    photo = ''
+    underlay = local or pack
+    if mode == 'static':
+        detail = ('Fixed profile image' if local else 'Installed image' if pack else
+                  f'No fixed image selected or available · using {theme.title()} theme backdrop')
+    elif mode == 'focused':
+        photo = fanart
+        detail = 'Current tile fanart · changes with tile focus' if photo else 'No local fanart on the current tile'
+    elif mode == 'rotating':
+        photo = (rotation or pack) if pack else ''
+        detail = ('Current rotation image · still sample' if rotation and pack else 'Installed starting image · still sample'
+                  if pack else 'Select an available resource image to enable rotation')
+    else:
+        photo = player
+        detail = 'Current playback artwork · still sample' if photo else 'No local artwork for current playback'
+    if not photo and mode != 'static':
+        detail += ' · ' + ('using profile image' if local else 'using installed image' if pack else
+                          f'using {theme.title()} theme backdrop')
+    sample = BackdropSample(base, underlay, photo, _shade(media, style['shade']) if photo or underlay else '')
+    image = photo or underlay
+    return {'detail': detail, 'color': THEME_COLORS[theme], 'sample': sample,
+            **({'image': image} if image else {})}
 
 
 def tile_style(page, key=None):
