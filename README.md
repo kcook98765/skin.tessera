@@ -2,7 +2,7 @@
 
 ![Tessera — Your media, your mosaic](skin.tessera/resources/fanart.jpg)
 
-Tessera is experimental software. This branch builds the paired 0.8.3 candidate for Kodi 21.3 Omega. See [Compatibility and platform limits](#compatibility-and-platform-limits) for tested configurations.
+Tessera is experimental software. This branch builds the paired 0.8.5 candidate for Kodi 21.3 Omega. See [Compatibility and platform limits](#compatibility-and-platform-limits) for tested configurations.
 
 Tessera is a television home screen you can arrange using a directional remote. Put shortcuts, local media, people, widgets and decorative tiles on your own pages. Open **Edit Home** to pick up a tile and move it on the same page or carry it to the next. Tessera uses Kodi's library, native dialogs and standard windows.
 
@@ -17,15 +17,15 @@ In Kodi's library, use **Add to Tessera** from a supported item's context menu. 
 | ![Edit Home preview with the Movies tile picked up](script.tessera.layout/resources/screenshots/08-move.jpg) | ![Screenings page with a rotating playlist pick, movie progress and clock](skin.tessera/resources/screenshots/10-living.jpg) |
 | **Layout templates** | **Artwork choices** |
 | ![Cinema showcase template selected with a four-by-four layout preview](docs/screenshots/template-preview.png) | ![Artwork selector with a preview of the Signal Archive fanart](docs/screenshots/artwork-preview.png) |
-| **Composed style preview** | **Independent tile artwork** |
-| ![Showcase preset preview combining a local photo, title and foreground icon](docs/screenshots/composed-preset.png) | ![The same background and icon applied on the Screening Room canvas](docs/screenshots/layered-artwork.png) |
+| **Foreground position picker** | **Tint preview on the canvas** |
+| ![Bottom-left foreground anchor shown in a three-by-three diagram above the caption area](docs/screenshots/foreground-position.png) | ![A large tinted icon above its caption and independent background during preview](docs/screenshots/foreground-tint.png) |
 
-These 1280 × 720 screenshots are from native Kodi Lab sessions on Kodi 21.3 Omega with a synthetic profile. The bottom row shows 0.8.3. Browse the original [skin gallery](skin.tessera/resources/screenshots) and [companion gallery](script.tessera.layout/resources/screenshots).
+These 1280 × 720 screenshots are from native Kodi Lab sessions on Kodi 21.3 Omega with a synthetic profile. The bottom row shows 0.8.5. Browse the original [skin gallery](skin.tessera/resources/screenshots) and [companion gallery](script.tessera.layout/resources/screenshots).
 
 ## Install on Kodi 21.3 Omega
 
-1. Copy both ZIPs from `dist/tessera-0.8.3/` to a location Kodi can browse. Their SHA-256 checksums are in the same folder. To create them from source, see [Build locally](#build-locally).
-2. In Kodi, open **Add-ons → Install from zip file**. Install `script.tessera.layout-0.8.3.zip` first and `skin.tessera-0.8.3.zip` second. Review Kodi's normal local ZIP confirmation if it appears.
+1. Copy both ZIPs from `dist/tessera-0.8.5/` to a location Kodi can browse. Their SHA-256 checksums are in the same folder. To create them from source, see [Build locally](#build-locally).
+2. In Kodi, open **Add-ons → Install from zip file**. Install `script.tessera.layout-0.8.5.zip` first and `skin.tessera-0.8.5.zip` second. Review Kodi's normal local ZIP confirmation if it appears.
 3. Open **Settings → Interface → Skin**, select **Tessera**, and choose **Yes** to keep it.
 4. Return to Home to open Tessera. The underlying Home also has **Open Tessera** and **Settings** buttons.
 
@@ -72,13 +72,13 @@ The same menu can add a **Kodi favourite**, a **Favourites collection** of suppo
 
 ### Appearance and clipboard
 
-Choose **Local image** in a page or tile appearance menu to preview your own PNG or JPEG. Choose **Foreground icon** to use a separate local image or a Kodi skin icon. The tile keeps its content and action. [Personal artwork and rollback](docs/ARTWORK.md)
+In **Tile → Change appearance**, **Style preset** is the first option. Open **Tile background** to choose a local or installed background image and adjust its opacity. Open **Foreground image** to choose a separate local picture or Kodi skin icon and adjust its position, size, tint and opacity. Choose **Media artwork off** to turn off automatic artwork without removing independent images. [Personal artwork and rollback](docs/ARTWORK.md)
 
 Use Up and Down to compare the previews in an appearance picker. **Select** chooses the focused option and shows the change on the canvas. Press **Select** again to save it or **Back** to return to the original canvas. You can also press **Back** while browsing a picker to leave without choosing anything. Previews use local library artwork, installed resources, or diagrams and swatches.
 
 Use **Tile → Copy appearance** and **Tile → Paste appearance** to reuse a tile's explicit styling. In **Canvas → Page appearance options**, you can apply the copied style to all tiles on a page or use **Copy page appearance** and **Paste page appearance** to transfer a page's background and tile defaults. You can switch pages between copying and pasting. These actions preserve tile positions, content and actions. Press Select to apply the preview or Back to cancel.
 
-For optional photography or artwork, open **Add-ons → Install from repository → Kodi Add-on repository → Image collections** and install a pack such as **Skin Backgrounds – Titanium**. In Tessera's tile or page appearance menu, choose **Resource image**. Browse installed packs and images with the remote. The focused row shows its artwork beside the list. [Visual selector coverage](docs/VISUAL-SELECTORS.md)
+For optional photography or artwork, open **Add-ons → Install from repository → Kodi Add-on repository → Image collections** and install a pack such as **Skin Backgrounds – Titanium**. In Tessera, choose **Tile background → Installed background image** or **Page background → Resource image**. Browse installed packs and images with the remote. The focused row shows its artwork beside the list. [Visual selector coverage](docs/VISUAL-SELECTORS.md)
 
 Choose **Canvas → Page background → Tile spacing** for spacious, standard or compact gutters without moving tiles. From the same menu, choose a resource image and **Rotating resource images** to cycle through its installed pack, or choose **Now-playing artwork** for local Kodi artwork. Use **Tessera wordmark** to hide the logo and name on a page. [Content formats and compatibility](docs/TESSERA-DESIGN.md)
 

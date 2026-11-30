@@ -12,7 +12,7 @@ ADDON = Path(__file__).resolve().parents[1] / 'script.tessera.layout'
 MEDIA = ADDON / 'resources/skins/Default/media'
 sys.path.insert(0, str(ADDON))
 
-from resources.lib import adding, editor, preview_options as options, styles
+from resources.lib import adding, appearance_layers as layers, editor, preview_options as options, styles
 from resources.lib.canvas import Book, Canvas, MAX_PAGES, Page
 from resources.lib.grid import FOOTPRINTS, GridState, Tile
 from resources.lib.templates import TEMPLATES
@@ -106,7 +106,8 @@ class PayloadTests(unittest.TestCase):
         self.assertNotIn('image', preview)
         style = styles.resolve({}, {'art': 'none'}, {'preset': 'showcase'}, MOVIE)
         preview = options.preset_preview(style, SimpleNamespace(cover='/local/cover.jpg', fanart='/local/back.jpg'))
-        self.assertIn('No artwork', preview['detail'])
+        self.assertIn('Media artwork is off. Assigned images stay.',
+                      preview['detail'])
         self.assertNotIn('image', preview)
 
     def test_composed_presets_place_real_art_in_distinct_roles_on_the_current_footprint(self):
@@ -156,6 +157,24 @@ class PayloadTests(unittest.TestCase):
         hidden = sample('metadata', False)
         self.assertEqual((hidden.title, hidden.section, hidden.detail), ('Film', '', ''))
         self.assertEqual(old, {'preset': 'progress', 'shade': 'soft', 'pack': pack})
+
+    def test_layer_samples_show_anchors_size_swatches_and_separate_background_alpha(self):
+        assigned, photo = '/local/icon.png', '/local/photo.jpg'
+        style = styles.resolve({}, {}, {'art': 'none', 'foreground_opacity': 50, 'foreground_tint': 'gold',
+                                        'foreground_anchor': 'bottom-right', 'foreground_size': 25,
+                                        'background_opacity': 0}, MOVIE)
+
+        def preview(key):
+            return options.tile_preview(style, option=key, assigned=assigned, pack=photo)
+
+        cells = preview('foreground_anchor')['cells']
+        self.assertEqual((len(cells), cells.count('FF9DECD9'), cells[-1]), (9, 1, 'FF9DECD9'))
+        self.assertEqual(preview('foreground_size')['scale'], 25)
+        self.assertEqual(preview('foreground_tint')['color'], 'FFFFD48E')
+        self.assertEqual(preview('foreground_opacity')['color'], '80FFD48E')
+        backdrop = preview('background_opacity')['sample']
+        self.assertEqual((backdrop.photo, backdrop.photo_diffuse, backdrop.shade), (photo, '00FFFFFF', ''))
+        self.assertEqual((backdrop.foreground, backdrop.foreground_diffuse), (assigned, '80FFD48E'))
 
 
 class DestinationTests(unittest.TestCase):
@@ -242,13 +261,51 @@ class DestinationTests(unittest.TestCase):
 
 
 class EditorSelectionTests(unittest.TestCase):
+    def test_title_choices_preview_inherited_visibility_without_changing_metadata(self):
+        old = {'show_title': True, 'metadata': True, 'indicators': True}
+        page = Page('home', 'Home', GridState((Tile(KEY, 0, 0),)), focus=KEY, defaults={'show_title': False},
+                    specs={KEY: {'content': MOVIE, 'action': 'info', 'appearance': old}})
+        store = Mock(load=Mock(return_value=(Book((page,), page.id), '')))
+        launcher = editor.Launcher(Mock(), store, MEDIA, SimpleNamespace())
+        launcher.views[KEY] = SimpleNamespace(title='Sample film', section='MOVIE', detail='2020', progress=50)
+        previews = list(launcher.appearance_previews('show_title', (True, False, None), old, False, KEY))
+        self.assertEqual([preview['current'] for preview in previews], [True, False, False])
+        self.assertEqual([(p['sample'].title, p['sample'].section, p['sample'].detail) for p in previews],
+                         [('Sample film', 'MOVIE', '50% · 2020'), ('', 'MOVIE', '50% · 2020'),
+                          ('', 'MOVIE', '50% · 2020')])
+        self.assertIs(launcher.grid.book.page, page)
+        store.save.assert_not_called()
+
+    def test_original_tint_and_inherit_are_distinct_selector_choices(self):
+        old = {'foreground_tint': 'original', 'foreground_opacity': 100}
+        page = Page('home', 'Home', GridState((Tile('movies', 0, 0),)), focus='movies',
+                    defaults={'foreground_tint': 'rose'})
+        book = Book((page,), page.id)
+        store = Mock(load=Mock(return_value=(book, '')))
+
+        def choose(title, labels, previews, selected):
+            self.assertEqual(title, 'Tint')
+            self.assertEqual(labels[selected], 'Original colors')
+            self.assertTrue(previews[selected]['current'])
+            self.assertEqual(previews[selected]['color'], 'FFFFFFFF')
+            self.assertEqual(labels[-1], 'Use page default')
+            self.assertEqual(previews[-1]['color'], layers.diffuse(tint='rose'))
+            return len(labels) - 1
+
+        launcher = editor.Launcher(Mock(), store, MEDIA, SimpleNamespace(visual_choose=choose))
+        self.assertEqual(launcher.layer_setting('Tint', old, 'movies'), {'foreground_opacity': 100})
+        self.assertEqual(old, {'foreground_tint': 'original', 'foreground_opacity': 100})
+        self.assertIs(launcher.grid.book, book)
+        store.save.assert_not_called()
+
     def test_finishing_choice_removes_only_the_selected_mask_and_stages_for_canvas_confirmation(self):
         old = {'fit': 'crop', 'accent': 'ice'}
         page = Page('home', 'Home', GridState((Tile(KEY, 0, 0, 2),)), focus=KEY, defaults={'fit': 'fit'},
                     specs={KEY: {'content': MOVIE, 'appearance': old, 'action': 'info'}})
         book = Book((page,), page.id)
         store = Mock(load=Mock(return_value=(book, '')))
-        service = SimpleNamespace(choose=Mock(side_effect=[4, 6, 0]))
+        service = SimpleNamespace(choose=Mock(side_effect=lambda title, labels, _: labels.index(
+            {'Tile': 'Change appearance', 'Tile appearance': 'Media artwork', 'Media artwork': 'Artwork framing'}[title])))
         launcher = editor.Launcher(Mock(), store, MEDIA, service)
         launcher.views[KEY] = SimpleNamespace(title='Sample film', art='/local/cover.jpg', detail='2020')
 
@@ -329,7 +386,7 @@ class EditorSelectionTests(unittest.TestCase):
         book = Book((page,), page.id)
         store = Mock(load=Mock(return_value=(book, '')))
         service = SimpleNamespace(choose=Mock(side_effect=lambda title, labels, _: labels.index(
-            {'Tile': 'Change appearance', 'Tile appearance': 'Artwork mode'}[title])))
+            {'Tile': 'Change appearance', 'Tile appearance': 'Media artwork', 'Media artwork': 'Media artwork mode'}[title])))
         launcher = editor.Launcher(Mock(), store, MEDIA, service)
         image = str(MEDIA / 'tessera-movies.png')
         launcher.views[KEY] = SimpleNamespace(title=MOVIE['title'], art=image, fanart='/missing/fanart.jpg')
@@ -342,9 +399,9 @@ class EditorSelectionTests(unittest.TestCase):
                 self.assertEqual(selected, 0)
                 self.assertEqual(previews[0]['image'], image)
                 return 0
-            self.assertEqual(title, 'Artwork mode')
+            self.assertEqual(title, 'Media artwork mode')
             self.assertEqual(labels[selected], 'Use default')
-            fanart = previews[labels.index('fanart')]
+            fanart = previews[labels.index('Fanart backdrop')]
             self.assertEqual(fanart['image'], image)
             self.assertIn('source art as backdrop', fanart['detail'])
             return answer

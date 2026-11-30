@@ -24,6 +24,8 @@ from resources.lib.storage import LayoutStore
 
 
 class Control:
+    visible = True
+
     def setPosition(self, x, y):
         self.xy = (x, y)
 
@@ -33,10 +35,23 @@ class Control:
     def setHeight(self, h):
         self.h = h
 
+    def setVisible(self, visible):
+        self.visible = visible
+
+
+class ImageControl(Control):
+    color_diffuse = None
+    color_writes = 0
+
+    def setColorDiffuse(self, color):
+        self.color_diffuse = color
+        self.color_writes += 1
+
 
 class Window:
     def __init__(self):
-        self.controls = {int(n.get('id')): Control() for n in ET.parse(XML).findall('.//control[@id]')}
+        self.controls = {int(n.get('id')): (ImageControl if n.get('type') == 'image' else Control)()
+                         for n in ET.parse(XML).findall('.//control[@id]')}
         self.props = {}
         self.focus = None
 
@@ -319,22 +334,22 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(self.window.props['Tessera.Front.Icon'], 'image://cover')
         self.remote('select')
         first = self.store.path.read_bytes()
-        self.toolbar(r.TILE_MENU, 'Change appearance', 'A film', 'Artwork mode', 'fanart')
+        self.toolbar(r.TILE_MENU, 'Change appearance', 'A film', 'Media artwork', 'Media artwork mode', 'Fanart backdrop')
         self.assertEqual(self.window.props['Tessera.Front.Photo'], 'image://fanart')
         self.remote('back')
         self.assertEqual(self.window.props['Tessera.Front.Photo'], '')
         self.assertEqual(self.store.path.read_bytes(), first)
-        self.toolbar(r.TILE_MENU, 'Change appearance', 'A film', 'Resource image')
+        self.toolbar(r.TILE_MENU, 'Change appearance', 'A film', 'Tile background', 'Installed background image')
         self.remote('select')
         self.assertEqual(self.window.props['Tessera.Front.Photo'], uri)
         self.toolbar(r.CANVAS_MENU, 'Page background', 'Resource image')
         self.assertEqual(self.window.props['Tessera.Backdrop'], uri)
         self.remote('back')
         self.assertEqual(self.window.props['Tessera.Backdrop'], '')
-        self.toolbar(r.CANVAS_MENU, 'Default tile appearance', 'Show metadata', 'Hide')
+        self.toolbar(r.CANVAS_MENU, 'Default tile appearance', 'Text and indicators', 'Show metadata', 'Hide')
         self.remote('select')
         self.assertEqual(self.window.props['Tessera.Front.Preview'], '')
-        self.toolbar(r.TILE_MENU, 'Change action', 'A film', 'resume')
+        self.toolbar(r.TILE_MENU, 'Change action', 'A film', 'Resume if available')
         self.remote('select', 'back', 'select')
         self.services.open_item.assert_called_once_with(ref, 'resume')
         self.assertEqual(self.store.load()[0].page.specs[key],
@@ -396,14 +411,15 @@ class MotionTests(unittest.TestCase):
         props = self.window.props
         self.toolbar(r.EDIT)
         menu = (r.TILE_MENU, 'Change appearance', 'A film')
-        self.toolbar(*menu, 'Local image', 'Browse for local image')
+        self.toolbar(*menu, 'Tile background', 'Local background image', 'Browse for local image')
         self.remote('select')
         photo = props['Tessera.Front.Photo']
         self.assertTrue(Path(photo).is_file())
         photo_id = ui.grid.page.specs[key]['appearance']['local_art']
         self.assertEqual(props['Tessera.Front.Icon'], '/film.jpg')
         self.services.browse_image.return_value = str(MEDIA / 'tessera-music.png')
-        self.toolbar(*menu, 'Foreground icon', 'Browse for local image')
+        foreground = (*menu, 'Foreground image', 'Image source')
+        self.toolbar(*foreground, 'Browse for local image')
         preview_icon = Path(props['Tessera.Front.Icon'])
         self.assertTrue(preview_icon.is_file())
         self.assertNotEqual(preview_icon.name, photo_id)
@@ -411,22 +427,22 @@ class MotionTests(unittest.TestCase):
         self.remote('back')
         self.assertFalse(preview_icon.exists())
         self.assertEqual(props['Tessera.Front.Icon'], '/film.jpg')
-        self.toolbar(*menu, 'Foreground icon', 'Choose imported image', 'Image 1')
+        self.toolbar(*foreground, 'Choose imported image', 'Image 1')
         self.assertEqual((props['Tessera.Front.Photo'], props['Tessera.Front.Icon']), (photo, photo))
         self.remote('select')
         self.assertEqual(ui.grid.page.specs[key]['appearance'], {'local_art': photo_id, 'icon': photo_id})
 
-        self.toolbar(*menu, 'Foreground icon', 'Hidden')
+        self.toolbar(*foreground, 'Hidden')
         self.assertEqual((props['Tessera.Front.Photo'], props['Tessera.Front.Icon']), (photo, ''))
         self.remote('back')
         self.assertEqual(props['Tessera.Front.Icon'], photo)
-        self.toolbar(*menu, 'Foreground icon', 'Auto')
+        self.toolbar(*foreground, 'Auto')
         self.remote('select')
         self.assertEqual(props['Tessera.Front.Icon'], '/film.jpg')
 
         uri = 'resource://resource.images.skinicons.classicwhite/film.png'
         self.services.pick_resource.return_value = uri
-        self.toolbar(*menu, 'Foreground icon', 'Installed skin icon')
+        self.toolbar(*foreground, 'Installed skin icon')
         self.services.pick_resource.assert_called_once_with(None, icons=True)
         self.remote('select')
         self.assertEqual(props['Tessera.Front.Icon'], uri)
@@ -442,6 +458,132 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(specs[key], {**spec, 'appearance': {'local_art': photo_id, 'icon': uri}})
         self.assertEqual(specs['movies'], {'content': {'kind': 'shortcut', 'key': 'movies'}, 'action': 'browse',
                                           'appearance': specs[key]['appearance']})
+
+    def test_layer_session_stages_cancels_persists_copies_and_undoes_only_appearance(self):
+        icon = 'resource://resource.images.skinicons.classicwhite/film.png'
+        pack = 'resource://resource.images.skinbackgrounds.titanium/library.jpg'
+        origin, other = instance_id(), instance_id()
+        specs = {
+            origin: {'content': {'kind': 'movie', 'title': 'A film'}, 'action': 'resume',
+                     'appearance': {'icon': icon, 'pack': pack, 'foreground_tint': 'ice', 'foreground_size': 100,
+                                    'foreground_opacity': 50}},
+            other: {'content': {'kind': 'movie', 'title': 'Another film'}, 'action': 'info', 'appearance': {}},
+        }
+        tiles = (Tile(origin, 0, 0), Tile(other, 1, 0, 2, 2))
+        page = Page('home', 'Home', GridState(tiles), specs=specs, focus=origin,
+                    defaults={'foreground_anchor': 'bottom-left'})
+        CanvasStore(self.profile).save(Book((page,), page.id))
+        self.services.describe.side_effect = lambda ref: SimpleNamespace(title=ref['title'], art='/cover.jpg',
+                                                                         section='MOVIE', detail='2024')
+        self.start()
+        self.toolbar(r.EDIT)
+        menu = (r.TILE_MENU, 'Change appearance', 'A film')
+        front_base, _ = r.child_ids(r.FRONT)
+        front_icon = front_base+2
+        icon_control = self.window.getControl(front_icon)
+        photo_control = self.window.getControl(front_base+6)
+        original = self.store.path.read_bytes()
+        original_icon = self.ui.scene.geometry[front_icon]
+
+        self.toolbar(*menu, 'Foreground image', 'Position', 'Top right')
+        self.assertNotEqual(self.ui.scene.geometry[front_icon], original_icon)
+        self.assertEqual(icon_control.color_diffuse, '0x809DDCFF')
+        self.assertEqual(self.ui.grid.page.grid.tiles, tiles)
+        self.assertEqual(self.store.path.read_bytes(), original)
+        self.remote('back')
+        self.assertEqual(self.ui.scene.geometry[front_icon], original_icon)
+
+        self.toolbar(*menu, 'Foreground image', 'Reset adjustments')
+        self.assertEqual(self.ui.grid.page.specs[origin]['appearance'], {'icon': icon, 'pack': pack})
+        self.assertEqual(icon_control.color_diffuse, '0xFFFFFFFF')
+        self.remote('back')
+        self.assertEqual(icon_control.color_diffuse, '0x809DDCFF')
+
+        self.toolbar(*menu, 'Tile background', 'Background image opacity', '25%')
+        self.assertEqual(photo_control.color_diffuse, '0x40FFFFFF')
+        self.assertEqual(icon_control.color_diffuse, '0x809DDCFF')
+        self.assertEqual(self.store.path.read_bytes(), original)
+        self.remote('select')
+        self.assertEqual(CanvasStore(self.profile).load()[0].page.specs[origin]['appearance']['background_opacity'], 25)
+        self.assertFalse(self.store.artwork.directory.exists())
+        self.services.browse_image.assert_not_called()
+        self.toolbar(*menu, 'Foreground image', 'Position', 'Top right')
+        self.remote('select')
+
+        self.toolbar(r.TILE_MENU, 'Copy appearance', 'A film')
+        other_base, _ = r.child_ids(r.FACE + self.ui.scene.slots[other])
+        other_icon, other_photo = (self.window.getControl(other_base+offset) for offset in (2, 6))
+        self.assertEqual((other_icon.color_diffuse, other_photo.color_diffuse), ('0xFFFFFFFF', '0xFFFFFFFF'))
+        self.toolbar(r.TILE_MENU, 'Paste appearance', 'Another film')
+        saved = self.store.path.read_bytes()
+        self.assertEqual(self.ui.grid.page.specs[other]['appearance'], self.ui.grid.page.specs[origin]['appearance'])
+        self.assertEqual((other_icon.color_diffuse, other_photo.color_diffuse), ('0x809DDCFF', '0x40FFFFFF'))
+        self.assertEqual(self.store.path.read_bytes(), saved)
+        self.remote('select')
+        stored = CanvasStore(self.profile).load()[0].page
+        self.assertEqual(stored.grid.tiles, tiles)
+        self.assertEqual(stored.specs[other], {**specs[other], 'appearance': stored.specs[origin]['appearance']})
+        self.toolbar(r.UNDO)
+        self.assertEqual(CanvasStore(self.profile).load()[0].page.specs[other], specs[other])
+        self.assertEqual((other_icon.color_diffuse, other_photo.color_diffuse), ('0xFFFFFFFF', '0xFFFFFFFF'))
+
+    def test_show_title_overrides_poster_only_through_staging_save_and_cancel(self):
+        key = instance_id()
+        title = 'The Meridian Observatory After Midnight'
+        ref = {'kind': 'movie', 'title': title}
+        spec = {'content': ref, 'action': 'info', 'appearance': {'preset': 'poster-only'}}
+        page = Page('home', 'Home', GridState((Tile(key, 0, 0), Tile('movies', 1, 0))),
+                    {key: spec}, background={'info_region': True}, focus=key)
+        CanvasStore(self.profile).save(Book((page,), page.id))
+        self.services.describe.return_value = SimpleNamespace(title=title, section='MOVIE', detail='2024', art='/cover.jpg')
+        ui = self.start()
+        self.toolbar(r.EDIT)
+        menu = (r.TILE_MENU, 'Change appearance', title, 'Text and indicators', 'Show title')
+        base = r.child_ids(r.FACE)[0]
+        idle = self.window.getControl(base+3)
+        front = self.window.getControl(r.child_ids(r.FRONT)[0]+3)
+        original = self.store.path.read_bytes()
+        self.assertFalse(idle.visible)
+        self.assertTrue(front.visible)
+
+        self.toolbar(*menu, 'Show')
+        self.assertTrue(ui.grid.pending and idle.visible and front.visible)
+        x, y, w, h = ui.scene.geometry[base+3]
+        _, shade_y, _, _ = ui.scene.geometry[base+7]
+        self.assertIn('[CR]', self.window.props['Tessera.Face0.Title'])
+        self.assertTrue(0 < x < x+w < r.W and 0 < shade_y <= y < y+h < r.H)
+        self.assertEqual(self.store.path.read_bytes(), original)
+        self.remote('select')
+        saved = self.store.path.read_bytes()
+        self.assertIs(CanvasStore(self.profile).load()[0].page.specs[key]['appearance']['show_title'], True)
+
+        self.toolbar(*menu, 'Hide')
+        self.assertFalse(idle.visible or front.visible)
+        self.assertEqual(self.window.props['Tessera.Face0.Title'].replace('[CR]', ' '), title)
+        self.remote('back')
+        self.assertTrue(idle.visible and front.visible)
+        self.assertEqual(self.store.path.read_bytes(), saved)
+
+        self.toolbar(*menu, 'Hide')
+        self.remote('select')
+        stored = CanvasStore(self.profile).load()[0].page
+        self.assertEqual(stored.specs[key], {**spec, 'appearance': {'preset': 'poster-only', 'show_title': False}})
+        self.assertEqual(stored.grid, page.grid)
+        self.toolbar(*menu, 'Use page default')
+        self.assertEqual(ui.grid.page.specs[key], spec)
+        self.assertFalse(idle.visible)
+        self.assertTrue(front.visible)
+        self.remote('back')
+        self.assertFalse(front.visible)
+
+        self.window.addControls = Mock()
+        strip = [Mock(), Mock(), Mock()]
+        with patch.object(r, 'header_controls', return_value=strip):
+            self.remote('back')  # return to browse mode
+            ui.tick(r.FOCUS_DELAY)
+        strip[1].setLabel.assert_called_with(title)
+        self.assertFalse(front.visible)
+        self.assertEqual(self.window.getFocusId(), r.FIRST)
 
     def test_provider_interval_is_per_visible_tile_including_preview_and_cancel(self):
         def view(ref):
@@ -512,8 +654,8 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(self.window.props['Tessera.Backdrop'], '')
         self.assertEqual(self.window.props['Tessera.Front.Photo'], 'image://wide')
         self.toolbar(r.EDIT)
-        for mode, art in [('clearlogo', 'image://logo'), ('native', 'image://cover')]:
-            self.toolbar(r.TILE_MENU, 'Change appearance', 'One', 'Artwork mode', mode)
+        for mode, art in [('Clear logo', 'image://logo'), ('Native (same image as Auto)', 'image://cover')]:
+            self.toolbar(r.TILE_MENU, 'Change appearance', 'One', 'Media artwork', 'Media artwork mode', mode)
             self.assertEqual(self.window.props['Tessera.Front.Icon'], art)
             self.assertEqual(self.window.props['Tessera.Front.Photo'], '')
             self.remote('back')

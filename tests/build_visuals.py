@@ -193,9 +193,11 @@ def label(parent, x, y, w, h, text, font, color, id_=None):
     return node
 
 
-def image(parent, x, y, w, h, source, border=None, id_=None, aspect='stretch'):
+def image(parent, x, y, w, h, source, border=None, id_=None, aspect='stretch', diffuse=None):
     node = control(parent, "image", x, y, w, h, id_)
     tag(node, "texture", source, **({"border": border} if border else {}))
+    if diffuse is not None:
+        tag(node, 'colordiffuse', diffuse)
     tag(node, "aspectratio", aspect)
     return node
 
@@ -229,11 +231,12 @@ def face(controls, group_id, x, y, index=None):
     image(group, 0, 0, W, H, info(prop+'Base'), '22', base)
     # Supply a texture to only one of each fit/crop pair. All are passive;
     # changing a preset never changes the native hit controls or focus order.
-    image(group, 0, 0, W, H, info(prop+'Photo'), id_=base+6, aspect='scale')
-    image(group, 0, 0, W, H, info(prop+'FitPhoto'), id_=extra+1, aspect='keep')
+    # Start neutral; TileScene sets diffuse color directly on these images.
+    image(group, 0, 0, W, H, info(prop+'Photo'), id_=base+6, aspect='scale', diffuse='FFFFFFFF')
+    image(group, 0, 0, W, H, info(prop+'FitPhoto'), id_=extra+1, aspect='keep', diffuse='FFFFFFFF')
     image(group, 0, 0, W, H, info(prop+'Shade'), id_=base+7)
-    image(group, W-75, 17, 48, 48, info(prop+'Icon'), id_=base+2, aspect='keep')
-    cropped = image(group, W-75, 17, 48, 48, info(prop+'CropIcon'), id_=extra, aspect='scale')
+    image(group, W-75, 17, 48, 48, info(prop+'Icon'), id_=base+2, aspect='keep', diffuse='FFFFFFFF')
+    cropped = image(group, W-75, 17, 48, 48, info(prop+'CropIcon'), id_=extra, aspect='scale', diffuse='FFFFFFFF')
     cropped.find('aspectratio').set('aligny', 'top')
     image(group, 14, 18, 5, 22, info(prop+'Ink'), id_=extra+2)
     label(group, 28, 12, W-125, 32, info(prop + "Section"), "font20_title", MUTED, base+1)

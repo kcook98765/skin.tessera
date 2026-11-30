@@ -8,7 +8,7 @@ from pathlib import Path
 from time import monotonic
 from types import SimpleNamespace
 
-from . import adding, living, preview_options as options, styles
+from . import adding, appearance_layers as layers, living, preview_options as options, styles
 from .artwork_store import PendingImage, valid_id
 from .canvas import MAX_PAGES, THEMES, Canvas
 from .canvasstore import ART_MODES, DYNAMIC, LIVING, NAMED, SOURCE_KINDS, reference, text, pack_path
@@ -16,7 +16,7 @@ from .grid import FOOTPRINTS
 from .layout import BY_KEY
 from .presets import PRESETS
 from .renderer import (CANVAS_MENU, EDIT, FIRST, GAPS, KEYS, PROXY, REDUCE, RESIZE, TILE_MENU,
-                        TOOLS, UNDO, FOCUS_DELAY, TileScene)
+                        TOOLS, UNDO, FOCUS_DELAY, TileScene, rect)
 from .resource_paths import icon_path
 from .templates import TEMPLATES
 from .visual_selector import Row
@@ -32,6 +32,20 @@ KINDS = (('Kodi favourite', 'favourite'), ('Favourites collection', 'favourites'
          ('Now playing', 'now-playing'), ('Random movie', 'random-movie'), ('Random TV show', 'random-show'),
          ('Recent movies', 'recently-added-movies'), ('Recent episodes', 'recently-added-episodes'),
          ('Weather', 'weather'), ('Next episode', 'next-episode'), ('Spacer', 'spacer'))
+
+TILE_APPEARANCE = {
+    'Tile background': ('Theme', 'Installed background image', 'Local background image',
+                        'Background image opacity', 'Background shade'),
+    'Media artwork': ('Media artwork mode', 'Artwork framing'),
+    'Foreground image': ('Image source', 'Position', 'Size', 'Tint', 'Foreground opacity', 'Reset adjustments'),
+    'Text and indicators': ('Show title', 'Accent', 'Show metadata', 'Progress and watched'),
+}
+LAYER_SETTINGS = {'Position': 'foreground_anchor', 'Size': 'foreground_size', 'Tint': 'foreground_tint',
+                  'Foreground opacity': 'foreground_opacity', 'Background image opacity': 'background_opacity'}
+ART_LABELS = {'auto': 'Auto', 'none': 'Media artwork off', 'fanart': 'Fanart backdrop', 'cover': 'Cover',
+              'native': 'Native (same image as Auto)', 'clearlogo': 'Clear logo'}
+ACTION_LABELS = {'browse': 'Open or browse', 'info': 'Show information', 'play': 'Play from start',
+                 'resume': 'Resume if available', 'none': 'No action'}
 
 
 def _image_exists(path):
@@ -432,6 +446,7 @@ class Launcher:
             context = {'title': (getattr(art, 'title', '') or content.get('title') or content.get('name') or
                                  content.get('text') or content.get('leaf') or 'Tile sample'),
                        'footprint': (tile.width, tile.height) if tile else (1, 1),
+                       'dimensions': rect(tile, page.background.get('density'))[2:] if tile else (417, 158),
                        'glyph': str(self.media / f'tessera-{sample_key}.png') if sample_key in BY_KEY else '',
                        'kind': content.get('kind', ''), 'media': self.media}
         for value in values:
@@ -540,7 +555,7 @@ class Launcher:
             labels.append('Use page default')
             previews.append({'detail': 'Inherit the default tile icon setting'})
         selected = 2 if installed else 4 if local else 1 if current == 'hidden' else 5 if tile_key and not current else 0
-        item = self.choose_visual('Foreground icon', labels, previews, selected)
+        item = self.choose_visual('Foreground image source', labels, previews, selected)
         if item is None:
             return None
         if item == 5 or (item == 0 and not tile_key):
@@ -551,7 +566,7 @@ class Launcher:
                 return None
             style['icon'] = uri
         elif item in (3, 4):
-            image_id = (self.import_artwork('Choose a local foreground icon') if item == 3
+            image_id = (self.import_artwork('Choose a local foreground image') if item == 3
                         else self.choose_imported(current))
             if not image_id:
                 return None
@@ -560,24 +575,46 @@ class Launcher:
             style['icon'] = ('auto', 'hidden')[item]
         return style
 
+    def layer_setting(self, setting, style, tile_key):
+        key = LAYER_SETTINGS[setting]
+        values = layers.CHOICES[key]
+        labels = [f'{v}%' if isinstance(v, int) else
+                  'Original colors' if v == 'original' else
+                  f'Preset {setting.lower()}' if v == 'preset' else v.replace('-', ' ').capitalize()
+                  for v in values]
+        labels.append('Use page default' if tile_key else 'Use built-in default')
+        selected = values.index(style[key]) if key in style else len(values)
+        choices = (*values, None)
+        item = self.choose_visual(setting, labels, self.appearance_previews(key, choices, style, False, tile_key), selected)
+        return None if item is None else options.appearance_choice(style, key, choices[item])
+
     def appearance(self, old, background=False, caption='Tile appearance', tile_key=None):
         settings = (['Background source', 'Theme', 'Resource image', 'Backdrop shade', 'Tile spacing',
                      'Rotation interval', 'Tessera wordmark', 'Local image', 'Clear overrides'] if background else
-                    ['Style preset', 'Accent', 'Theme', 'Artwork mode', 'Resource image', 'Show metadata',
-                     'Finishing touches', 'Local image', 'Foreground icon', 'Clear overrides'])
+                    ['Style preset', *TILE_APPEARANCE, 'Clear overrides'])
         i = self.choose('Page background' if background else caption, settings)
         if i is None:
             return None
         style = dict(old)
         setting = settings[i]
+        if not background and setting in TILE_APPEARANCE:
+            group = TILE_APPEARANCE[setting]
+            item = self.choose(setting, group)
+            if item is None:
+                return None
+            setting = group[item]
         if setting == 'Clear overrides':
             return {'scene': old['scene']} if background and 'scene' in old else {}
-        if setting == 'Local image':
+        if setting == 'Reset adjustments':
+            return {key: value for key, value in style.items() if key not in layers.FOREGROUND_CHOICES}
+        if setting in LAYER_SETTINGS:
+            return self.layer_setting(setting, style, tile_key)
+        if setting in ('Local image', 'Local background image'):
             heading = 'Local page background' if background else 'Local tile background'
             return self.local_background(style, heading, page_background=background)
-        if setting == 'Foreground icon':
+        if setting == 'Image source':
             return self.foreground_icon(style, tile_key)
-        if setting == 'Resource image':
+        if setting in ('Resource image', 'Installed background image'):
             if 'pack' in style:
                 item = self.choose(setting, ['Choose installed image', 'Use default'])
                 if item is None:
@@ -591,35 +628,33 @@ class Launcher:
             style['pack'] = uri
             style.pop('local_art', None)
             return style
-        if setting == 'Finishing touches':
-            settings = ['Artwork framing', 'Backdrop shade', 'Progress and watched']
-            detail = self.choose(setting, settings)
-            if detail is None:
-                return None
-            setting = settings[detail]
         key, values = {
             'Style preset': ('preset', styles.TILE_ENUMS['preset']), 'Theme': ('theme', THEMES),
-            'Artwork mode': ('art', ART_MODES), 'Accent': ('accent', styles.TILE_ENUMS['accent']),
+            'Media artwork mode': ('art', ART_MODES), 'Accent': ('accent', styles.TILE_ENUMS['accent']),
             'Background source': ('mode', styles.BACKGROUND_ENUMS['mode']),
             'Tile spacing': ('density', styles.BACKGROUND_ENUMS['density']),
             'Rotation interval': ('rotation', (30, 60, 300)),
             'Tessera wordmark': ('wordmark', styles.BACKGROUND_ENUMS['wordmark']),
             'Artwork framing': ('fit', styles.TILE_ENUMS['fit']), 'Backdrop shade': ('shade', styles.TILE_ENUMS['shade']),
+            'Background shade': ('shade', styles.TILE_ENUMS['shade']),
+            'Show title': ('show_title', (True, False)),
             'Show metadata': ('metadata', (True, False)), 'Progress and watched': ('indicators', (True, False)),
         }[setting]
-        if key in ('metadata', 'indicators', 'wordmark'):
+        if key in ('show_title', 'metadata', 'indicators', 'wordmark'):
             labels = ['Show', 'Hide']
         elif key == 'mode':
             labels = [{'static': 'Static background', 'focused': 'Focused tile fanart',
                        'rotating': 'Rotating resource images', 'now-playing': 'Now-playing artwork'}[v] for v in values]
         elif key == 'rotation':
             labels = ['30 seconds', '1 minute', '5 minutes']
+        elif key == 'art':
+            labels = [ART_LABELS[v] for v in values]
         else:
-            labels = [str(v) if key == 'art' else str(v).capitalize() for v in values]
-        labels.append('Use default')
+            labels = [str(v).capitalize() for v in values]
+        labels.append(('Use page default' if tile_key else 'Use built-in default') if key == 'show_title' else 'Use default')
         selected = values.index(old[key]) if key in old else len(values)
         values = (*values, None)
-        if key in ('preset', 'theme', 'art', 'accent', 'density', 'mode', 'fit', 'shade', 'metadata', 'indicators'):
+        if key in ('preset', 'theme', 'art', 'accent', 'density', 'mode', 'fit', 'shade', 'show_title', 'metadata', 'indicators'):
             item = self.choose_visual(setting, labels,
                                       self.appearance_previews(key, values, old, background, tile_key), selected)
         else:
@@ -755,12 +790,14 @@ class Launcher:
             self.stage(grid.update_page(specs={**page.specs, key: spec}), 'Reset tile appearance?', key)
             return
         if item == 3:
-            options = actions(spec['content']['kind'])
-            action = self.choose('Select action for '+title, options, options.index(spec['action']) if spec['action'] in options else 0)
+            choices = actions(spec['content']['kind'])
+            labels = [ACTION_LABELS[choice] for choice in choices]
+            action = self.choose('Select action for '+title, labels,
+                                 choices.index(spec['action']) if spec['action'] in choices else 0)
             if action is None:
                 return
-            spec['action'] = options[action]
-            caption = f'Use {options[action]} for {title}?'
+            spec['action'] = choices[action]
+            caption = f'Set action for {title} to “{labels[action]}”?'
         else:
             style = self.appearance(spec['appearance'], tile_key=key)
             if style is None:
