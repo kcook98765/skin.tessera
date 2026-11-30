@@ -78,14 +78,15 @@ def _replace(path: Path, data: bytes) -> None:
 class GridStore:
     """Read and atomically replace a grid document in a local absolute profile."""
 
-    def __init__(self, profile: str | os.PathLike[str]):
+    def __init__(self, profile: str | os.PathLike[str], default: GridState = DEFAULT_STATE):
         self.path = Path(profile) / "layout.json" if os.path.isabs(profile) else None
         self.backup_path = self.path.with_suffix(".json.bak") if self.path is not None else None
+        self.default = default
 
     def load(self) -> tuple[GridState, str]:
         """Return the saved grid and an optional recovery notice, without writing."""
         if self.path is None or self.backup_path is None:
-            return DEFAULT_STATE, "Profile unavailable; using the default layout."
+            return self.default, "Profile unavailable; using the default layout."
         try:
             return _read(self.path)[0], ""
         except FileNotFoundError:
@@ -102,7 +103,7 @@ class GridStore:
             problem = problem or "Saved layout unreadable; "
         except OSError:
             problem = problem or "Profile unavailable; "
-        return DEFAULT_STATE, problem + "using the default layout." if problem else ""
+        return self.default, problem + "using the default layout." if problem else ""
 
     def save(self, state: GridState) -> None:
         """Write a snapshot; failure leaves the primary intact, even if backed up."""

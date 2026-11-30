@@ -272,9 +272,25 @@ class Grid:
 
     def reset(self) -> EditResult:
         """Preview the factory tiles and positions, keeping the motion preference."""
+        return self.apply_preset(DEFAULT_STATE)
+
+    def apply_preset(self, state: GridState) -> EditResult:
+        """Preview known tiles and positions, keeping the motion preference."""
         if self.held is not None:
             return EditResult(False, "Place or cancel the picked tile first.")
-        return self._stage(replace(self.committed, tiles=DEFAULT_STATE.tiles))
+        return self._stage(replace(self.committed, tiles=state.tiles))
+
+    def arrange(self) -> EditResult:
+        """Preview a compact arrangement with wider and taller tiles placed first."""
+        if self.held is not None:
+            return EditResult(False, "Place or cancel the picked tile first.")
+        tiles: tuple[Tile, ...] = ()
+        for tile in sorted(self.committed.tiles, key=lambda item: -item.width * item.height):
+            arranged = _first_free(tile, tiles)
+            if arranged is None:
+                return EditResult(False, "These tiles cannot be compacted together.")
+            tiles += (arranged,)
+        return self._stage(replace(self.committed, tiles=tiles))
 
     def set_reduced_motion(self, enabled: bool) -> EditResult:
         """Preview a reduced-motion preference change."""

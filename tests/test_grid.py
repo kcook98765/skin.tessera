@@ -9,6 +9,7 @@ from unittest.mock import patch
 ADDON = Path(__file__).resolve().parents[1] / "script.mosaic.layout"
 sys.path.insert(0, str(ADDON))
 from resources.lib.grid import DEFAULT_STATE, Grid, GridState, Tile, focus
+from resources.lib.presets import FACTORY, MINIMAL
 from resources.lib.gridstore import GridStore, MAX_BYTES
 from resources.lib.layout import DEFAULT_ORDER
 from resources.lib.storage import LayoutStore
@@ -110,6 +111,18 @@ class GridTests(unittest.TestCase):
                 self.assertFalse(grid.resize(key, width, height, relocate=True))
                 self.assertIs(grid.preview, state)
                 self.assertFalse(grid.pending)
+
+    def test_preset_and_arrangement_preview_keep_keys_footprints_and_preferences(self):
+        grid = Grid(GridState(FACTORY.tiles, True))
+        self.assertTrue(grid.apply_preset(MINIMAL))
+        self.assertEqual(grid.committed.tiles, FACTORY.tiles)
+        grid.commit(lambda state: None)
+        self.assertTrue(grid.arrange())
+        measurements = lambda s: {(tile.key, tile.width, tile.height) for tile in s.tiles}
+        self.assertEqual(measurements(grid.preview), measurements(grid.committed))
+        self.assertTrue(grid.preview.reduced_motion)
+        grid.cancel()
+        self.assertEqual(grid.committed.tiles, MINIMAL.tiles)
 
     def test_add_remove_reset_preferences_and_undo_use_committed_snapshots(self):
         grid = Grid()
