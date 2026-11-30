@@ -212,7 +212,6 @@ class MotionTests(unittest.TestCase):
         self.toolbar(r.CANVAS_MENU, 'Page theme', 'Music')
         self.remote('select')
         saved = self.store.load()[0].page
-        self.assertEqual(saved.background['mode'], 'static')
         self.assertEqual((saved.specs, saved.grid, saved.defaults, saved.focus),
                          (origin.specs, origin.grid, origin.defaults, origin.focus))
         self.toolbar(r.CANVAS_MENU, 'Page theme', 'Reset theme')
@@ -373,6 +372,7 @@ class MotionTests(unittest.TestCase):
         self.remote('select')
         self.assertFalse(transient.exists())
         saved = self.store.load()[0].page
+        self.assertEqual(saved.background['mode'], 'static')
         asset = Path(props['Tessera.Backdrop'])
         self.assertEqual(asset, self.store.artwork.directory / saved.background['local_art'])
         self.assertTrue(asset.is_file())
