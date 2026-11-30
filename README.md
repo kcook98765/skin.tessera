@@ -15,8 +15,10 @@ In Kodi's library, use **Add to Tessera** from a supported item's context menu. 
 | ![Default Home with the Movies tile focused and library widgets below](skin.tessera/resources/screenshots/01-default.jpg) | ![Screening Room page with movie artwork and a smart playlist tile](skin.tessera/resources/screenshots/02-cinema.jpg) |
 | **Moving a tile** | **Dynamic tiles** |
 | ![Edit Home preview with the Movies tile picked up](script.tessera.layout/resources/screenshots/08-move.jpg) | ![Screenings page with a rotating playlist pick, movie progress and clock](skin.tessera/resources/screenshots/10-living.jpg) |
+| **Layout templates** | **Artwork choices** |
+| ![Cinema showcase template selected with a four-by-four layout preview](docs/screenshots/template-preview.png) | ![Artwork selector with a preview of the Signal Archive fanart](docs/screenshots/artwork-preview.png) |
 
-The galleries are 1280 × 720 JPEG derivatives of native Kodi Lab captures of Tessera 0.7.1 on Kodi 21.3 Omega, using a synthetic test profile. Browse the full [skin gallery](skin.tessera/resources/screenshots) and [companion gallery](script.tessera.layout/resources/screenshots).
+These 1280 × 720 screenshots are from native Kodi Lab sessions on Kodi 21.3 Omega with a synthetic profile. The selector images show 0.8.1. Browse the original [skin gallery](skin.tessera/resources/screenshots) and [companion gallery](script.tessera.layout/resources/screenshots).
 
 ## Install on Kodi 21.3 Omega
 
