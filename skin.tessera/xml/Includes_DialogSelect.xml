@@ -56,6 +56,7 @@
 						<aspectratio>keep</aspectratio>
 						<visible>!ListItem.Property(PVR.IsRecordingTimer) + !ListItem.Property(PVR.IsRemindingTimer)</visible>
 					</control>
+					<include>TesseraVisualSelectSwatch</include>
 					<control type="image">
 						<left>27</left>
 						<top>22</top>
@@ -113,6 +114,7 @@
 						<aspectratio>keep</aspectratio>
 						<visible>!ListItem.Property(PVR.IsRecordingTimer) + !ListItem.Property(PVR.IsRemindingTimer)</visible>
 					</control>
+					<include>TesseraVisualSelectSwatch</include>
 					<control type="image">
 						<left>27</left>
 						<top>22</top>
@@ -192,7 +194,172 @@
 					<param name="label" value="$LOCALIZE[222]" />
 				</include>
 			</control>
+			<include>TesseraVisualSelectPreview</include>
 		</control>
+	</include>
+	<include name="TesseraVisualSelectPreview">
+		<!-- Keep native buttons above this panel and the item count below it. -->
+		<control type="group">
+			<left>929</left>
+			<top>195</top>
+			<width>514</width>
+			<height>495</height>
+			<visible>Control.IsVisible(6) + String.IsEqual(Container(6).ListItem.Property(Tessera.VisualSelector),1)</visible>
+			<control type="image">
+				<texture colordiffuse="FF1A2228">colors/white.png</texture>
+			</control>
+			<control type="label">
+				<left>12</left>
+				<right>12</right>
+				<top>17</top>
+				<height>46</height>
+				<font>font14</font>
+				<align>center</align>
+				<label>Preview</label>
+			</control>
+			<control type="image">
+				<left>12</left>
+				<right>12</right>
+				<top>72</top>
+				<bottom>20</bottom>
+				<aspectratio>keep</aspectratio>
+				<texture background="true" fallback="DefaultNoPreview.png">$INFO[Container(6).ListItem.Art(thumb)]</texture>
+				<visible>!String.IsEmpty(Container(6).ListItem.Art(thumb)) + String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Layout))</visible>
+			</control>
+			<control type="image">
+				<left>65</left>
+				<right>65</right>
+				<top>122</top>
+				<height>242</height>
+				<texture>colors/white.png</texture>
+				<colordiffuse>$INFO[Container(6).ListItem.Property(Tessera.VisualSelector.Color)]</colordiffuse>
+				<visible>!String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Color)) + String.IsEmpty(Container(6).ListItem.Art(thumb)) + String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Layout))</visible>
+			</control>
+			<control type="label">
+				<left>12</left>
+				<right>12</right>
+				<top>235</top>
+				<height>50</height>
+				<font>font13</font>
+				<align>center</align>
+				<textcolor>grey</textcolor>
+				<label>No preview</label>
+				<visible>String.IsEmpty(Container(6).ListItem.Art(thumb)) + String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Color)) + String.IsEmpty(Container(6).ListItem.Property(Tessera.VisualSelector.Layout))</visible>
+			</control>
+			<control type="group">
+				<left>36</left>
+				<top>118</top>
+				<width>440</width>
+				<height>240</height>
+				<visible>String.IsEqual(Container(6).ListItem.Property(Tessera.VisualSelector.Layout),1)</visible>
+				<control type="image">
+					<texture colordiffuse="FF0E1825">colors/white.png</texture>
+				</control>
+				<include content="TesseraVisualSelectCell">
+					<param name="x" value="5" />
+					<param name="y" value="6" />
+					<param name="index" value="0" />
+				</include>
+				<include content="TesseraVisualSelectCell">
+					<param name="x" value="114" />
+					<param name="y" value="6" />
+					<param name="index" value="1" />
+				</include>
+				<include content="TesseraVisualSelectCell">
+					<param name="x" value="223" />
+					<param name="y" value="6" />
+					<param name="index" value="2" />
+				</include>
+				<include content="TesseraVisualSelectCell">
+					<param name="x" value="332" />
+					<param name="y" value="6" />
+					<param name="index" value="3" />
+				</include>
+				<include content="TesseraVisualSelectCell">
+					<param name="x" value="5" />
+					<param name="y" value="64" />
+					<param name="index" value="4" />
+				</include>
+				<include content="TesseraVisualSelectCell">
+					<param name="x" value="114" />
+					<param name="y" value="64" />
+					<param name="index" value="5" />
+				</include>
+				<include content="TesseraVisualSelectCell">
+					<param name="x" value="223" />
+					<param name="y" value="64" />
+					<param name="index" value="6" />
+				</include>
+				<include content="TesseraVisualSelectCell">
+					<param name="x" value="332" />
+					<param name="y" value="64" />
+					<param name="index" value="7" />
+				</include>
+				<include content="TesseraVisualSelectCell">
+					<param name="x" value="5" />
+					<param name="y" value="122" />
+					<param name="index" value="8" />
+				</include>
+				<include content="TesseraVisualSelectCell">
+					<param name="x" value="114" />
+					<param name="y" value="122" />
+					<param name="index" value="9" />
+				</include>
+				<include content="TesseraVisualSelectCell">
+					<param name="x" value="223" />
+					<param name="y" value="122" />
+					<param name="index" value="10" />
+				</include>
+				<include content="TesseraVisualSelectCell">
+					<param name="x" value="332" />
+					<param name="y" value="122" />
+					<param name="index" value="11" />
+				</include>
+				<include content="TesseraVisualSelectCell">
+					<param name="x" value="5" />
+					<param name="y" value="180" />
+					<param name="index" value="12" />
+				</include>
+				<include content="TesseraVisualSelectCell">
+					<param name="x" value="114" />
+					<param name="y" value="180" />
+					<param name="index" value="13" />
+				</include>
+				<include content="TesseraVisualSelectCell">
+					<param name="x" value="223" />
+					<param name="y" value="180" />
+					<param name="index" value="14" />
+				</include>
+				<include content="TesseraVisualSelectCell">
+					<param name="x" value="332" />
+					<param name="y" value="180" />
+					<param name="index" value="15" />
+				</include>
+			</control>
+		</control>
+	</include>
+	<include name="TesseraVisualSelectSwatch">
+		<control type="image">
+			<left>12</left>
+			<top>14</top>
+			<width>110</width>
+			<height>96</height>
+			<texture>colors/white.png</texture>
+			<colordiffuse>$INFO[ListItem.Property(Tessera.VisualSelector.Color)]</colordiffuse>
+			<visible>String.IsEmpty(ListItem.Art(thumb)) + !String.IsEmpty(ListItem.Property(Tessera.VisualSelector.Color))</visible>
+		</control>
+	</include>
+	<include name="TesseraVisualSelectCell">
+		<definition>
+			<control type="image">
+				<left>$PARAM[x]</left>
+				<top>$PARAM[y]</top>
+				<width>102</width>
+				<height>51</height>
+				<texture>colors/white.png</texture>
+				<colordiffuse>$INFO[Container(6).ListItem.Property(Tessera.VisualSelector.Cell$PARAM[index])]</colordiffuse>
+			</control>
+		</definition>
 	</include>
 	<include name="GameDialogSelectSaveLayout">
 		<control type="group">

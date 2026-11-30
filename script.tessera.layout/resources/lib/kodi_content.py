@@ -7,7 +7,7 @@ import json
 import xbmc
 import xbmcgui
 
-from . import content
+from . import content, visual_selector
 
 WIDGETS = {
     "recently-added": ("Recently Added", "New movies and episodes appear here."),
@@ -61,18 +61,15 @@ def browse(key, media):
     if not media:
         dialog.ok(title, empty)
         return
-    labels: list[str | xbmcgui.ListItem] = []
+    entries = []
     for card in media:
         secondary = card.detail
         if key == "continue-watching":
             position = f"{int(card.resume) // 60}:{int(card.resume) % 60:02d}"
             secondary = " · ".join(part for part in (secondary, f"Resume at {position}") if part)
-        entry = xbmcgui.ListItem(card.title, secondary, offscreen=True)
-        if card.artwork:
-            entry.setArt({"icon": card.artwork, "thumb": card.artwork})
-        labels.append(entry)
-    index = dialog.select(title, labels, useDetails=True)
-    if not 0 <= index < len(media):
+        entries.append(visual_selector.Row(card.title, secondary, visual_selector.Preview.local(card.artwork)))
+    index = visual_selector.select(dialog, title, entries, list_item=xbmcgui.ListItem)
+    if index is None:
         return
     card = media[index]
     playback = "Resume" if key == "continue-watching" else "Play"

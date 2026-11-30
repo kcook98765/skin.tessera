@@ -14,7 +14,7 @@ import xbmcaddon
 import xbmcgui
 import xbmcvfs
 
-from resources.lib import adding, canvas_content, context_source
+from resources.lib import adding, canvas_content, context_source, visual_selector
 from resources.lib.canvasstore import CanvasStore
 
 
@@ -22,8 +22,19 @@ def _choose_subject(dialog, source):
     options = context_source.choices(source)
     if len(options) == 1 and options[0][1]['kind'] == source[0]:
         return options[0][1]
-    idx = dialog.select('Add to Tessera · Choose content', [label for label, _ in options])
-    return options[idx][1] if 0 <= idx < len(options) else None
+    cast = source[1].get('cast') or ()
+    portraits = {person['name']: person.get('thumbnail') for person in cast
+                 if isinstance(person, dict) and isinstance(person.get('name'), str)}
+    attached = tuple(xbmc.getInfoLabel(f'ListItem.Art({role})') for role in ('poster', 'thumb', 'fanart'))
+    rows = []
+    for label, ref in options:
+        if ref['kind'] == 'actor':
+            preview = visual_selector.Preview.local(portraits.get(ref['name']))
+        else:
+            preview = visual_selector.Preview.local(*attached) if ref['kind'] == source[0] else visual_selector.Preview()
+        rows.append(visual_selector.Row(label, preview=preview))
+    index = visual_selector.select(dialog, 'Add to Tessera · Choose content', rows, list_item=xbmcgui.ListItem)
+    return options[index][1] if index is not None else None
 
 
 def _add_allowed():
@@ -44,8 +55,12 @@ def _run(choose):
                 raise adding.AddError('Select the Tessera skin and disable Mosaic Home to add from the library.')
             return home.getProperty('TesseraActive')
 
-        saved = adding.run_add(store, dialog, busy,
-                               lambda: choose(dialog), canvas_content.page_members)
+        def visual_choose(title, labels, previews, selected):
+            return visual_selector.select_options(dialog, title, labels, previews, selected,
+                                                  list_item=xbmcgui.ListItem)
+
+        saved = adding.run_add(store, dialog, busy, lambda: choose(dialog), canvas_content.page_members,
+                               visual_choose=visual_choose, artwork=canvas_content.preview_art)
         if saved:
             dialog.notification('Tessera', 'Added to the canvas.')
     except adding.AddError as error:

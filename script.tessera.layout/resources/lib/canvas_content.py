@@ -14,6 +14,7 @@ from typing import NamedTuple
 import xbmc
 import xbmcgui
 
+from . import preview_options, visual_selector
 from .adding import MEMBER_LIMIT, season_label
 from .content import resume_seconds
 from .canvasstore import reference as validate_reference
@@ -507,8 +508,14 @@ def page_members(ref):
                 return
 
 
+def _visual_row(view, row):
+    art = row.get('art')
+    artwork = tuple(art.get(key) for key in ('poster', 'thumb', 'tvshow.poster', 'fanart')) if isinstance(art, dict) else ()
+    return visual_selector.Row(view.title, view.detail, visual_selector.Preview.local(view.art, *artwork, view.fanart))
+
+
 def choices(kind):
-    """Return a serializable reference for each visible item in the picker."""
+    """Pair each visual picker row with its unchanged serializable reference."""
     if kind in CATALOG:
         rows = sorted((row for row in _rows(kind) if _title(row)), key=lambda row: _title(row).casefold())
         entries = []
@@ -516,13 +523,20 @@ def choices(kind):
             view = _view(kind, row)
             ref = _reference(kind, row)
             if ref:
-                entries.append((" · ".join(filter(None, (view.title, view.detail))), ref))
+                entries.append((_visual_row(view, row), ref))
         return entries
     if kind in PEOPLE or kind in COLLECTIONS:
         field = PEOPLE.get(kind) or COLLECTIONS[kind]
-        names = {name.casefold(): name for source in ("movie", "tvshow", "episode")
-                 for row in _rows(source) for name, _ in _named(row, field)}
-        return [(name, {"kind": kind, "name": name}) for _, name in sorted(names.items())][:PICK_LIMIT]
+        names: dict[str, visual_selector.Row] = {}
+        for source in ("movie", "tvshow", "episode"):
+            for row in _rows(source):
+                for name, portrait in _named(row, field):
+                    key = name.casefold()
+                    previous = names.get(key)
+                    preview = (previous.preview if previous and previous.preview.image else
+                               visual_selector.Preview.local(portrait))
+                    names[key] = visual_selector.Row(name, preview=preview)
+        return [(names[key], {"kind": kind, "name": names[key].title}) for key in sorted(names)[:PICK_LIMIT]]
     return []
 
 
@@ -608,24 +622,28 @@ def refresh_interval(reference):
     return 15 if kind in ("clock", "now-playing") else (60 if kind in DYNAMIC else 0)
 
 
+def preview_art(reference):
+    """Look up at most one selected, static library tile before its style picker."""
+    kind = reference['kind']
+    if kind not in CATALOG and kind not in PEOPLE and kind not in COLLECTIONS and kind != 'season':
+        return None
+    import xbmcvfs
+
+    view = describe(reference)
+    return preview_options.source_art(view, view.art, xbmcvfs.exists)
+
+
 def _show_info(view, plot=""):
     body = "\n\n".join(filter(None, (view.detail, text(plot, 2600))))
     xbmcgui.Dialog().textviewer(view.title, body or view.section or view.title)
 
 
 def _browse(title, matches):
-    dialog = xbmcgui.Dialog()
     if not matches:
         return "No associated media in this library."
-    entries: list[str | xbmcgui.ListItem] = []
-    for kind, row in matches[:PICK_LIMIT]:
-        view = _view(kind, row)
-        item = xbmcgui.ListItem(view.title, view.detail, offscreen=True)
-        if view.art:
-            item.setArt({"thumb": view.art, "icon": view.art})
-        entries.append(item)
-    index = dialog.select(title, entries, useDetails=True)
-    if 0 <= index < len(entries):
+    entries = [_visual_row(_view(kind, row), row) for kind, row in matches[:PICK_LIMIT]]
+    index = visual_selector.select(xbmcgui.Dialog(), title, entries, list_item=xbmcgui.ListItem)
+    if index is not None:
         kind, row = matches[index]
         _show_info(_view(kind, row), row.get("plot"))
     return ""

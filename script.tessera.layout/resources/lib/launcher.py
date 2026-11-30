@@ -13,7 +13,7 @@ import xbmcgui
 import xbmcvfs
 
 from . import (adding, canvas_content, kodi_content, living, local_sources, migration,
-               migration_ui, playlist_source, resource_art, styles)
+               migration_ui, playlist_source, resource_art, styles, visual_selector)
 from .editor import Launcher
 
 XML = 'TesseraHome.xml'
@@ -35,14 +35,10 @@ def source_choice(dialog, title, rows):
     if not rows:
         dialog.ok(title, 'No supported items are available.')
         return None
-    entries = []
-    for row in rows:
-        entry = xbmcgui.ListItem(row.title, getattr(row, 'detail', ''), offscreen=True)
-        if getattr(row, 'artwork', ''):
-            entry.setArt({'thumb': row.artwork})
-        entries.append(entry)
-    index = dialog.select(title, entries, useDetails=True)
-    return rows[index] if 0 <= index < len(rows) else None
+    entries = [visual_selector.Row(row.title, getattr(row, 'detail', ''),
+                                   visual_selector.Preview.local(getattr(row, 'artwork', ''))) for row in rows]
+    index = visual_selector.select(dialog, title, entries, list_item=xbmcgui.ListItem)
+    return rows[index] if index is not None else None
 
 
 class Services:
@@ -184,31 +180,42 @@ class Services:
 
     @staticmethod
     def choose_add(book, ref):
-        return adding.choose_preview(book, ref, xbmcgui.Dialog(), canvas_content.page_members, confirm=False)
+        return adding.choose_preview(book, ref, xbmcgui.Dialog(), canvas_content.page_members, confirm=False,
+                                     visual_choose=Services.visual_choose, artwork=canvas_content.preview_art)
 
     @staticmethod
-    def pick_resource():
+    def visual_choose(title, labels, previews, selected):
+        return visual_selector.select_options(xbmcgui.Dialog(), title, labels, previews, selected,
+                                              list_item=xbmcgui.ListItem)
+
+    @staticmethod
+    def pick_resource(current=None):
         dialog = xbmcgui.Dialog()
         packs = resource_art.packs()
         if not packs:
             dialog.ok('Tessera image packs',
                       'Install an image collection from the Kodi Add-on repository, then return here.')
             return None
-        pack_index = dialog.select('Image pack', [label for label, _ in packs]) if len(packs) > 1 else 0
-        if not 0 <= pack_index < len(packs):
+        current_pack = current.split('/')[2] if resource_art.valid(current) else None
+        packs_rows = [visual_selector.Row(label, addon, visual_selector.Preview(resource_art.pack_art(addon)))
+                      for label, addon in packs]
+        pack_index = visual_selector.select(dialog, 'Image pack', packs_rows, list_item=xbmcgui.ListItem,
+                                            preselect=next((i for i, (_, addon) in enumerate(packs)
+                                                            if addon == current_pack), -1))
+        if pack_index is None:
             return None
         pack_name, pack_id = packs[pack_index]
         images = resource_art.choices(pack_id)
-        choices: list[str | xbmcgui.ListItem] = []
-        for label, uri in images:
-            entry = xbmcgui.ListItem(label.removeprefix(pack_name + ' · '), pack_name, offscreen=True)
-            entry.setArt({'thumb': uri, 'icon': uri})
-            choices.append(entry)
-        if not choices:
+        if not images:
             dialog.ok(pack_name, 'This pack has no supported image files.')
             return None
-        image_index = dialog.select('Preview installed image', choices, useDetails=True)
-        return images[image_index][1] if 0 <= image_index < len(images) else None
+        entries = [visual_selector.Row(label.removeprefix(pack_name + ' · '),
+                                       pack_name + (' · Current' if uri == current else ''),
+                                       visual_selector.Preview(uri)) for label, uri in images]
+        image_index = visual_selector.select(dialog, 'Preview installed image', entries, list_item=xbmcgui.ListItem,
+                                             preselect=next((i for i, (_, uri) in enumerate(images)
+                                                             if uri == current), -1))
+        return images[image_index][1] if image_index is not None else None
 
     @staticmethod
     def input(title, default):
@@ -218,7 +225,11 @@ class Services:
 
     @staticmethod
     def choose(title, options, selected):
-        return xbmcgui.Dialog().select(title, options, preselect=selected)
+        dialog = xbmcgui.Dialog()
+        if options and isinstance(options[0], visual_selector.Row):
+            index = visual_selector.select(dialog, title, options, list_item=xbmcgui.ListItem, preselect=selected)
+            return -1 if index is None else index
+        return dialog.select(title, options, preselect=selected)
 
     @staticmethod
     def unavailable(key):
