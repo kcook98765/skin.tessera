@@ -4,14 +4,15 @@ from dataclasses import replace
 import json
 from time import monotonic
 
-from . import adding, styles
+from . import adding, living, styles
 from .canvas import MAX_PAGES, THEMES, Canvas
-from .canvasstore import ART_MODES, DYNAMIC, NAMED, reference, text, pack_path
+from .canvasstore import ART_MODES, DYNAMIC, LIVING, NAMED, reference, text, pack_path
 from .grid import FOOTPRINTS
 from .layout import BY_KEY
 from .presets import PRESETS
 from .renderer import (CANVAS_MENU, EDIT, FIRST, KEYS, PROXY, REDUCE, RESIZE, TILE_MENU,
-                       TOOLS, UNDO, TileScene)
+                       TOOLS, UNDO, FOCUS_DELAY, TileScene)
+from .templates import TEMPLATES
 
 KINDS = (('Movie', 'movie'), ('TV show', 'tvshow'), ('Episode', 'episode'), ('Actor', 'actor'),
          ('Director', 'director'), ('Clock', 'clock'), ('Heading', 'heading'), ('Color', 'color'),
@@ -19,15 +20,18 @@ KINDS = (('Movie', 'movie'), ('TV show', 'tvshow'), ('Episode', 'episode'), ('Ac
          ('Writer', 'writer'), ('Music artist', 'music-artist'), ('Movie set', 'set'), ('Genre', 'genre'),
          ('Studio', 'studio'), ('Date', 'date'), ('Library statistics', 'library-stats'),
          ('Now playing', 'now-playing'), ('Random movie', 'random-movie'), ('Random TV show', 'random-show'),
+         ('Recent movies', 'recently-added-movies'), ('Recent episodes', 'recently-added-episodes'),
          ('Weather', 'weather'), ('Next episode', 'next-episode'), ('Spacer', 'spacer'))
 
 
 def actions(kind):
+    if kind in LIVING:
+        return ('info', 'none') if kind == 'random-show' else ('info', 'play', 'resume', 'none')
     if kind in ('movie', 'episode', 'song', 'recording', 'musicvideo'):
         return ('info', 'play', 'resume', 'none')
     if kind == 'album':
         return ('browse', 'play', 'resume', 'info', 'none')
-    if kind in ('tvshow', 'music-artist'):
+    if kind in ('tvshow', 'season', 'music-artist'):
         return ('browse', 'info', 'none')
     if kind in NAMED or kind == 'shortcut':
         return ('browse', 'none')
@@ -48,10 +52,15 @@ class Launcher:
         self.proposal = ''
         self.target = self.scene = self.native_focus = None
         self.widgets, self.views, self.view_refs = {}, {}, {}
+        self.living = {}
         self.owns_window = lambda: True
         self.focus_check = 0.0
         self.deadlines = {}
         self.next_poll = float('inf')
+        self.info_due = float('inf')
+        self.info_identity = None
+        self.info_lines = ('', '')
+        self.pack_due = float('inf')
         self.slide = 1
         self.copied_appearance: dict | None = None
 
@@ -79,12 +88,38 @@ class Launcher:
         now = monotonic() if now is None else now
         changed = False
         dynamic = {}
+        candidates = {}
         for tile in page.grid.tiles:
             key = tile.key
             if key in self.services.empty and (force or key not in self.widgets):
                 self.widgets[key] = self.services.items(key)
             elif key not in BY_KEY:
                 ref = page.specs[key]['content']
+                if ref['kind'] in LIVING:
+                    def load():
+                        source = ref['kind'], ref.get('genre', ''), ref.get('actor', '')
+                        if source not in candidates:
+                            candidates[source] = self.services.living_cards(*source)
+                        return candidates[source]
+
+                    state = self.living.get(key)
+                    interval = ref.get('interval', living.DEFAULT_INTERVAL)
+                    focused = self.bar is None and key == (self.key if page.grid.tile(self.key) else page.focus)
+                    if state is None or self.view_refs.get(key) != ref:
+                        updated = living.initialize(load, clock=lambda: now, interval=interval)
+                    else:
+                        updated = living.refresh(state, load, clock=lambda: now, interval=interval,
+                                                 focused=focused, editing=self.editing)
+                    if updated is not state:
+                        view = self.services.living_view(ref['kind'], updated.displayed)
+                        changed |= view != self.views.get(key)
+                        self.living[key], self.views[key], self.view_refs[key] = updated, view, ref
+                    if focused or self.editing:
+                        self.deadlines.pop(key, None)
+                    else:
+                        self.deadlines[key] = updated.next_refresh
+                    continue
+                self.living.pop(key, None)
                 if (self.view_refs.get(key) != ref or now >= self.deadlines.get(key, float('inf'))
                         or force and key not in self.deadlines):
                     interval = self.services.refresh_interval(ref)
@@ -105,14 +140,25 @@ class Launcher:
             if key not in page.specs:
                 del self.views[key], self.view_refs[key]
                 self.deadlines.pop(key, None)
+                self.living.pop(key, None)
         self.next_poll = min(self.deadlines.values(), default=float('inf'))
         return changed
 
     def tick(self, now):
-        if now >= self.next_poll and self.refresh(now=now):
+        scene = self.scene
+        if scene is None:
+            return
+        refresh_pack = now >= self.pack_due
+        if refresh_pack:
+            scene.invalidate_packs()
+            self.pack_due = now + 30
+        refresh_content = now >= self.next_poll and self.refresh(now=now)
+        if refresh_pack or refresh_content:
             self.draw()
-        if self.scene is not None:
-            self.scene.settle_backdrop(now)
+        scene.settle_backdrop(now)
+        if now >= self.info_due:
+            scene.info_panel(*self.info_lines)
+            self.info_due = float('inf')
 
     def label(self, key):
         return BY_KEY[key].label if key in BY_KEY else self.views[key].title or self.view_refs[key]['kind'].title()
@@ -128,7 +174,36 @@ class Launcher:
             self.key = page.focus if nav.tile(page.focus) else next((t.key for t in nav.tiles), None)
         grid.remember(self.key)
         front = self.key if self.bar is None else None
-        scene.sync(page, front, self.views, self.widgets, self.services.empty, monotonic(), self.slide, self.editing)
+        now = monotonic()
+        show_preview = self.proposal == 'Change focused information?'
+        posters = {tile.key: tuple(card.artwork for card in self.widgets[tile.key][:3])
+                   for tile in page.grid.tiles if tile.width > 1 and tile.key in self.widgets}
+        scene.sync(page, front, self.views, self.widgets, self.services.empty, now, self.slide,
+                   self.editing and not show_preview, posters=posters)
+        themed = (page.background, page.defaults, *(spec['appearance'] for spec in page.specs.values()))
+        if any('pack' in style for style in themed):
+            self.pack_due = min(self.pack_due, now+30)
+        else:
+            self.pack_due = float('inf')
+        view = self.views.get(front) if scene.info_enabled else None
+        lines = ('', '')
+        if view and (view.section or view.detail):
+            details = [view.section, view.detail]
+            progress = getattr(view, 'progress', None)
+            if progress is not None:
+                details.append(f'{progress:.0f}%')
+            lines = (view.title, ' · '.join(filter(None, details)))
+        elif scene.info_enabled and front in self.widgets:
+            cards = self.widgets[front]
+            if cards:
+                card = cards[0]
+                lines = (card.title, card.detail)
+        identity = (page.id, front, lines) if lines[0] else None
+        if identity != self.info_identity:
+            self.info_identity, self.info_lines = identity, lines
+            self.info_due = now + FOCUS_DELAY if identity else float('inf')
+            if not identity:
+                scene.info_panel()
         if grid.held:
             mode, hint = 'MOVE  /  ' + self.label(grid.held), 'Arrows move.   Select to place.   Back to cancel.'
         elif self.proposal:
@@ -279,6 +354,10 @@ class Launcher:
             if not value:
                 return None
             ref = {'kind': kind, 'text': value}
+        elif kind in LIVING:
+            ref = self.pick_living(kind)
+            if ref is None:
+                return None
         elif kind in DYNAMIC or kind == 'spacer':
             ref = {'kind': kind}
         elif kind == 'color':
@@ -299,12 +378,32 @@ class Launcher:
             return None
         return ref, style
 
+    def pick_living(self, kind):
+        ref = {'kind': kind}
+        if kind == 'random-movie':
+            criterion = self.choose('Movie source', ['All movies', 'A genre', 'An actor'])
+            if criterion is None:
+                return None
+            if criterion:
+                field = ('genre', 'actor')[criterion-1]
+                rows = self.services.choices(field)
+                idx = self.choose(field.title(), [label for label, _ in rows])
+                if idx is None:
+                    return None
+                ref[field] = rows[idx][1]['name']
+        interval = self.choose('Rotate when unfocused', ['Every minute', 'Every 15 seconds', 'Every 5 minutes'])
+        if interval is None:
+            return None
+        ref['interval'] = (60, 15, 300)[interval]
+        return ref
+
     def tile_menu(self):
         grid, page = self.grid, self.grid.page
         keys = [t.key for t in page.grid.tiles]
         item = self.choose('Tile', ['Add shortcut or widget', 'Add content tile', 'Change content',
                                     'Change action', 'Change appearance', 'Remove tile',
-                                    'Duplicate custom tile', 'Copy appearance', 'Paste appearance'])
+                                    'Duplicate custom tile', 'Copy appearance', 'Paste appearance',
+                                    'Reset tile appearance'])
         if item is None:
             return
         if item == 0:
@@ -355,6 +454,10 @@ class Launcher:
             spec['appearance'] = dict(self.copied_appearance or {})
             self.stage(grid.update_page(specs={**page.specs, key: spec}), 'Apply copied appearance?', key)
             return
+        if item == 9:
+            spec['appearance'] = {}
+            self.stage(grid.update_page(specs={**page.specs, key: spec}), 'Reset tile appearance?', key)
+            return
         if item == 3:
             options = actions(spec['content']['kind'])
             action = self.choose('Select action for '+title, options, options.index(spec['action']) if spec['action'] in options else 0)
@@ -388,27 +491,94 @@ class Launcher:
         noun = 'this page' if len(preview.tile_ids) > 1 else 'this tile'
         self.stage(self.grid.stage(book), f'Add {noun}?', key)
 
+    def add_page(self):
+        grid, book = self.grid, self.grid.book
+        if len(book.pages) >= MAX_PAGES:
+            self.notice = 'The canvas already has eight pages.'
+            return
+        source = self.choose('New page', ['Empty page', 'Layout template', 'Generate from media', 'Duplicate existing page'])
+        if source is None:
+            return
+        template, origin, ref = None, None, None
+        default_name = f'Page {len(book.pages)+1}'
+        if source == 1:
+            idx = self.choose('Layout template', [shape.label for shape in TEMPLATES.values()] + ['Clock, music and pictures'])
+            if idx is None:
+                return
+            template = (*TEMPLATES, 'clock')[idx]
+            default_name = TEMPLATES[template].label if template in TEMPLATES else 'Clock, music and pictures'
+        elif source == 2:
+            kinds = [(label, kind) for label, kind in KINDS if kind in adding.MEMBER_KINDS]
+            idx = self.choose('Generate from', [label for label, _ in kinds])
+            if idx is None:
+                return
+            rows = self.services.choices(kinds[idx][1])
+            item = self.choose(kinds[idx][0], [label for label, _ in rows])
+            if item is None:
+                return
+            default_name, ref = rows[item]
+        elif source == 3:
+            idx = self.choose('Duplicate which page?', [p.name for p in book.pages], book.pages.index(grid.page))
+            if idx is None:
+                return
+            origin = book.pages[idx]
+            default_name = origin.name[:59] + ' copy'
+        name = self.services.input('Page name', default_name[:64]).strip()
+        if not name:
+            return
+        if not text(name, 64):
+            self.notice = 'Use a page name of up to 64 printable characters.'
+            return
+        if ref is not None:
+            try:
+                preview = adding.preview_generated(book, name, ref, self.services.page_members(ref))
+            except adding.AddError as error:
+                self.notice = str(error)
+                return
+            candidate = replace(preview.book, active=preview.page_id)
+            self.stage(grid.stage(candidate), f'Create a page with {len(preview.tile_ids)} tiles?', preview.tile_ids[0])
+        elif origin is not None:
+            self.stage(grid.duplicate_page(origin, name), 'Add this copy?')
+        else:
+            self.stage(grid.add_page(name, sample=template == 'clock', template=None if template == 'clock' else template),
+                       'Add this page?')
+
+    def page_details(self):
+        grid, page = self.grid, self.grid.page
+        visible = page.background.get('info_region', False)
+        item = self.choose('Page appearance', ['Focused information: '+('On' if visible else 'Off'),
+                                               'Reset page appearance', 'Apply copied appearance to all tiles'])
+        if item == 0:
+            background = {**page.background, 'info_region': not visible}
+            self.stage(grid.update_page(background=background), 'Change focused information?')
+        elif item == 1:
+            self.stage(grid.update_page(background={}, defaults={}), 'Reset page background and tile defaults?')
+        elif item == 2:
+            if self.copied_appearance is None:
+                self.notice = 'Copy a tile appearance first.'
+                return
+            specs = dict(page.specs)
+            for tile in page.grid.tiles:
+                current = specs.get(tile.key, {'content': {'kind': 'shortcut', 'key': tile.key}, 'action': 'browse'})
+                specs[tile.key] = dict(current, appearance=dict(self.copied_appearance))
+            self.stage(grid.update_page(specs=specs), 'Replace all tile appearances on this page?')
+
     def canvas_menu(self):
         grid, page = self.grid, self.grid.page
         item = self.choose('Canvas', ['Add page', 'Rename page', 'Reorder page', 'Remove page', 'Page background',
                                      'Default tile appearance', 'Arrange tiles', 'Page preset',
-                                     'Wrap pages: '+('On' if grid.book.wrap else 'Off'), 'Page theme', 'Duplicate page'])
-        if item in (0, 1):
-            if item == 0 and len(grid.book.pages) >= MAX_PAGES:
-                self.notice = 'The canvas already has eight pages.'
-                return
-            name = self.services.input('Page name', page.name if item else f'Page {len(grid.book.pages)+1}').strip()
+                                     'Wrap pages: '+('On' if grid.book.wrap else 'Off'), 'Page theme', 'Duplicate page',
+                                     'Page appearance options'])
+        if item == 0:
+            self.add_page()
+        elif item == 1:
+            name = self.services.input('Page name', page.name).strip()
             if not name:
                 return
             if not text(name, 64):
                 self.notice = 'Use a page name of up to 64 printable characters.'
                 return
-            if item == 1:
-                self.stage(grid.update_page(name=name), 'Rename this page?')
-            else:
-                template = self.choose('New page layout', ['Blank', 'Clock, music and pictures'])
-                if template is not None:
-                    self.stage(grid.add_page(name, sample=bool(template)), 'Add this page?')
+            self.stage(grid.update_page(name=name), 'Rename this page?')
         elif item == 2:
             idx = self.choose('New page position', [f'{n}. {p.name}' for n, p in enumerate(grid.book.pages, 1)],
                               grid.book.pages.index(page))
@@ -440,6 +610,8 @@ class Launcher:
                 self.stage(grid.update_page(background=bg), names[idx]+'?')
         elif item == 10:
             self.stage(grid.duplicate_page(), 'Duplicate this page?')
+        elif item == 11:
+            self.page_details()
 
     def tool(self, id_):
         grid = self.grid
@@ -489,7 +661,11 @@ class Launcher:
             self.grid.pickup(self.key)
         elif self.key not in BY_KEY:
             spec = self.grid.page.specs[self.key]
-            self.notice = self.services.open_item(spec['content'], spec['action']) or ''
+            if self.key in self.living:
+                card = self.living[self.key].displayed
+                self.notice = self.services.open_living(self.key, card, spec['action']) or ''
+            else:
+                self.notice = self.services.open_item(spec['content'], spec['action']) or ''
         elif self.key in self.services.empty:
             self.services.browse(self.key, self.widgets[self.key])
             if self.owns_window():

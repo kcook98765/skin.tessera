@@ -163,7 +163,7 @@ class MotionTests(unittest.TestCase):
         ui = self.start()
         self.toolbar(r.EDIT)
         self.services.input.return_value = 'Screening room'
-        self.toolbar(r.CANVAS_MENU, 'Add page', 'Blank')
+        self.toolbar(r.CANVAS_MENU, 'Add page', 'Empty page')
         new = ui.grid.page.id
         self.assertEqual(self.window.props['Mosaic.PageName'], 'Screening room')
         self.assertEqual(self.window.focus, r.PROXY)
@@ -292,7 +292,7 @@ class MotionTests(unittest.TestCase):
         self.toolbar(r.TILE_MENU, 'Add content tile', 'Library statistics', '1. Home', 'Use page default')
         self.remote('select')
         self.services.input.return_value = 'Preview'
-        self.toolbar(r.CANVAS_MENU, 'Add page', 'Clock, music and pictures')
+        self.toolbar(r.CANVAS_MENU, 'Add page', 'Layout template', 'Clock, music and pictures')
         self.assertCountEqual([c.args[0]['kind'] for c in self.services.describe.call_args_list], ['library-stats', 'clock'])
         for t in [1, 14, 15, 16, 30]:
             self.clock.return_value = t
@@ -307,6 +307,32 @@ class MotionTests(unittest.TestCase):
             ui.tick(t)
         self.services.describe.assert_called_once_with({'kind': 'library-stats'})
         self.assertEqual(self.window.props['Mosaic.Front.Title'], 'library-stats 90')
+
+    def test_living_tile_selects_exact_displayed_card_and_refreshes_only_away(self):
+        key = instance_id()
+        ref = {'kind': 'recently-added-movies', 'interval': 15}
+        spec = {'content': ref, 'action': 'play', 'appearance': {}}
+        grid = GridState((Tile(key, 0, 0), Tile('movies', 1, 0)))
+        self.store = CanvasStore(self.profile)
+        self.store.save(Book((Page('home', 'Home', grid, {key: spec}, focus=key),), 'home'))
+        a = Media('movie', 1, 'First pick', '', '2026', '', 0)
+        b = Media('movie', 2, 'Second pick', '', '2025', '', 0)
+        self.services.living_cards.return_value = (a, b)
+        self.services.living_view.side_effect = lambda _kind, card: SimpleNamespace(
+            title=card.title, section='', detail='', art='')
+        self.services.open_living.return_value = None
+        self.start(key=key)
+        self.assertEqual(self.window.props['Mosaic.Front.Title'], a.title)
+        self.clock.return_value = 16
+        self.ui.tick(16)
+        self.remote('select')
+        self.services.open_living.assert_called_once_with(key, a, 'play')
+        self.assertEqual(self.services.living_cards.call_count, 1)
+        self.remote('right')
+        self.assertEqual(self.services.living_cards.call_count, 2)
+        self.remote('left', 'select')
+        self.assertEqual(self.window.props['Mosaic.Front.Title'], b.title)
+        self.services.open_living.assert_called_with(key, b, 'play')
 
     def test_unavailable_pack_falls_back_without_persisting_or_probing_each_draw(self):
         uri = 'resource://resource.images.canvas/missing.png'

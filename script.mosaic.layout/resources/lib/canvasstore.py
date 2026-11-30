@@ -17,8 +17,10 @@ from .presets import FACTORY
 from .styles import BACKGROUND_ENUMS, TILE_ENUMS
 
 MAX_BYTES = 512 * 1024
+VERSION = 5
 MEDIA_FIELDS = {
     'movie': ('year',), 'tvshow': ('year', 'episode'), 'episode': ('show', 'season', 'episode', 'year'),
+    'season': ('season', 'year', 'episode'),
     'musicvideo': ('year', 'artist'), 'album': ('artist', 'year'), 'song': ('artist', 'album', 'year'),
     'music-artist': (), 'recording': ('date',),
 }
@@ -27,6 +29,7 @@ IDENTIFIERS = {'album': ('musicbrainzalbumid',), 'song': ('musicbrainztrackid',)
                'music-artist': ('musicbrainzartistid',), 'recording': ()}
 NAMED = ('actor', 'director', 'writer', 'set', 'genre', 'studio')
 DYNAMIC = ('clock', 'date', 'library-stats', 'now-playing', 'random-movie', 'random-show', 'weather', 'next-episode')
+LIVING = ('random-movie', 'random-show', 'recently-added-movies', 'recently-added-episodes')
 ART_MODES = ('auto', 'none', 'fanart', 'cover', 'native', 'clearlogo')
 
 
@@ -57,7 +60,7 @@ def pack_path(value):
 
 def appearance(a, background=False):
     enums = BACKGROUND_ENUMS if background else TILE_ENUMS
-    optional = ('theme', 'pack') if background else ('theme', 'art', 'pack', 'metadata', 'indicators')
+    optional = ('theme', 'pack', 'info_region') if background else ('theme', 'art', 'pack', 'metadata', 'indicators')
     require(fields(a, (), (*optional, *enums)),
             'Unexpected appearance fields.')
     require(a.get('theme', 'navy') in THEMES and a.get('art', 'auto') in ART_MODES
@@ -66,6 +69,7 @@ def appearance(a, background=False):
     require(all(key not in a or a[key] in values for key, values in enums.items()),
             'Unknown appearance option.')
     require('pack' not in a or pack_path(a['pack']), 'Invalid image resource.')
+    require(type(a.get('info_region', False)) is bool, 'Invalid focused information option.')
 
 
 def reference(ref):
@@ -85,9 +89,17 @@ def reference(ref):
             require(field not in ref or integer(ref[field], 0, 100000), 'Invalid episode number.')
         for field in ('show', 'artist', 'album', 'date'):
             require(field not in ref or text(ref[field], 32 if field == 'date' else 256), 'Invalid media metadata.')
+        if kind == 'season':
+            require('season' in ref and bool(unique or ref.get('year')), 'Invalid series identity for this season.')
     elif kind in NAMED or kind == 'heading':
         key = 'text' if kind == 'heading' else 'name'
         require(fields(ref, ('kind', key)) and text(ref[key], 256), 'Invalid title or person.')
+    elif kind in LIVING:
+        optional = ('interval', 'genre', 'actor') if kind == 'random-movie' else ('interval',)
+        require(fields(ref, ('kind',), optional) and integer(ref.get('interval', 60), 15, 3600),
+                'Invalid living tile options.')
+        require(not {'genre', 'actor'} <= ref.keys() and
+                all(text(ref[k], 120) for k in ('genre', 'actor') if k in ref), 'Invalid library filter.')
     elif kind in DYNAMIC or kind == 'spacer':
         require(fields(ref, ('kind',)), 'Unexpected tile content fields.')
     elif kind == 'color':
@@ -111,7 +123,7 @@ def decode(data):
     require(len(data) <= MAX_BYTES, 'Oversize canvas.')
     doc = json.loads(data.decode('utf-8'), object_pairs_hook=_unique_object)
     require(fields(doc, ('version', 'pages', 'active', 'reduced_motion', 'wrap')) and
-            integer(doc['version'], 3, 4) and type(doc['wrap']) is bool, 'Unknown canvas format.')
+            integer(doc['version'], 3, VERSION) and type(doc['wrap']) is bool, 'Unknown canvas format.')
     require(type(doc['pages']) is list and 1 <= len(doc['pages']) <= MAX_PAGES, 'Invalid page count.')
     pages = []
     ids: set[str] = set()
@@ -145,7 +157,7 @@ def encode(book):
             all(type(p) is Page and type(p.grid) is GridState for p in book.pages), 'Expected a canvas book.')
     motion = book.pages[0].grid.reduced_motion
     require(all(p.grid.reduced_motion == motion for p in book.pages), 'Inconsistent motion preference.')
-    doc = {'version': 4, 'active': book.active, 'wrap': book.wrap, 'reduced_motion': motion, 'pages': [
+    doc = {'version': VERSION, 'active': book.active, 'wrap': book.wrap, 'reduced_motion': motion, 'pages': [
         {'id': p.id, 'name': p.name, 'focus': p.focus, 'background': p.background, 'defaults': p.defaults,
          'tiles': [asdict(t) for t in p.grid.tiles], 'specs': p.specs} for p in book.pages]}
     data = (json.dumps(doc, sort_keys=True, separators=(',', ':'), ensure_ascii=False)+'\n').encode('utf-8')
@@ -183,10 +195,11 @@ class CanvasStore:
         self.legacy = GridStore(profile, default)
         self.default = default
         root = Path(profile)
-        self.path = root / 'canvas-v4.json' if root.is_absolute() else None
+        self.path = root / f'canvas-v{VERSION}.json' if root.is_absolute() else None
         self.backup_path = self.path.with_suffix('.json.bak') if self.path else None
-        self.lock_path = self.path.with_suffix('.lock') if self.path else None
-        self.prior_paths = (root / 'canvas.json', root / 'canvas.json.bak') if self.path else ()
+        self.lock_path = root / 'canvas-v4.lock' if self.path else None
+        self.prior_paths = tuple(root / name for name in (
+            'canvas-v4.json', 'canvas-v4.json.bak', 'canvas.json', 'canvas.json.bak')) if self.path else ()
         self._paths = (self.path, self.backup_path, *self.prior_paths, self.legacy.path, self.legacy.backup_path)
         self._revision: Revision | None = None
 
@@ -199,11 +212,11 @@ class CanvasStore:
             except OSError:
                 data.append(None)
         self._revision = tuple(data) if self.path else None
-        for index, document in enumerate(data[:4]):
+        for index, document in enumerate(data[:-2]):
             if document is None:
                 continue
             try:
-                notice = 'Using the previous saved canvas.' if index in (1, 3) or problem else ''
+                notice = 'Using the previous saved canvas.' if index % 2 or problem else ''
                 return decode(document), notice
             except (ValueError, RecursionError):
                 problem = 'Saved canvas unreadable; using the previous layout.'

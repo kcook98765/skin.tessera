@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from unicodedata import combining, east_asian_width
 
 from . import styles
 from .layout import BY_KEY
@@ -17,6 +18,7 @@ X, Y, W, H, DX, DY = 96, 222, 417, 158, 437, 174
 TRAVEL = 0.180
 PAGE_TRAVEL = 0.250
 FOCUS_DELAY = 0.160
+INFO_BOX = (356, 126, 928, 73)  # between Edit and Reduce motion in browse mode
 
 
 def child_ids(group):
@@ -25,7 +27,7 @@ def child_ids(group):
     return 1000 + slot*10, 2000 + slot*10
 
 
-def composition(preset, w, h, icon, library_art, section, details, progress):
+def composition(preset, w, h, icon, library_art, section, details, progress, wrapped=False, strip=0):
     """Reflow inside the footprint. Return section, artwork, title, detail, accent and track."""
     left, right = 28, w-28
     picture = (w-75, 17, 48, 48)
@@ -35,7 +37,7 @@ def composition(preset, w, h, icon, library_art, section, details, progress):
     ceiling, floor = 12, h-15
     if preset == 'poster' and icon:
         if h > H and w == W:  # a tall poster with a separate caption shelf
-            shelf = h-134
+            shelf = h-138
             picture = (6, 6, w-12, shelf-12)
             ceiling, right = shelf, w-28
         else:  # a landscape footprint with a dominant cover and a text rail
@@ -54,6 +56,22 @@ def composition(preset, w, h, icon, library_art, section, details, progress):
     elif preset == 'informational':
         left = 40
 
+    if strip:
+        # Keep a single, quiet text column beside the primary and companion covers.
+        pw, ph = poster_size(h)
+        picture = (w-20-pw, (h-ph)//2, pw, ph)
+        left, right = 28, picture[0]-strip*(pw+8)-20
+    if wrapped and library_art:
+        # A portrait-width rail rather than half a 1×1 face for a long name.
+        # The saved artwork choice and its fit/crop treatment stay intact.
+        leading = preset in ('portrait', 'compact', 'icon', 'clearlogo')
+        pw = 62 if preset == 'compact' else 94
+        ph = pw if preset in ('compact', 'icon', 'clearlogo') else h-24
+        picture = (14 if leading else w-14-pw, (h-ph)//2, pw, ph)
+        left, right = (28+pw, w-22) if leading else (22, picture[0]-14)
+        ceiling = 10
+    elif wrapped and icon:
+        left, right, ceiling = 22, w-22, 10
     if progress:
         floor -= 14
     tw = right-left
@@ -62,22 +80,78 @@ def composition(preset, w, h, icon, library_art, section, details, progress):
     title_h, detail_h = 52, 40
     if preset in ('compact', 'progress', 'poster', 'portrait', 'informational'):
         title_h, detail_h = 48, 34
-    block = title_h + (detail_h if details else 0) + (32 if section else 0)
-    if preset == 'card' and not progress:
+    if wrapped:
+        title_h = 94
+    section_h = 28 if wrapped else 32
+    block = title_h + (detail_h if details else 0) + (section_h+2 if section else 0)
+    if preset == 'card' and not progress and not wrapped:
         ty = floor-title_h-(detail_h if details else 11)
         sy = ceiling
     else:
-        start = (max(ceiling, floor-block) if preset == 'fanart' else
+        start = (max(ceiling, floor-block) if preset in ('fanart', 'showcase', 'poster-only') else
                  ceiling + max(0, (floor-ceiling-block)//2))
-        sy, ty = start, start + (32 if section else 0)
-    section_w = min(tw, w-90-left) if icon and picture[0] == w-75 else tw
-    title_w = section_w if icon and picture[0] == w-75 and ty < picture[1]+picture[3] else tw
+        sy, ty = start, start + (section_h+2 if section else 0)
+    if wrapped and icon and not library_art:
+        # Put shortcut glyphs in the eyebrow, never in the second title line.
+        picture = (w-51, 9, 32, 32)
+    section_w = min(tw, picture[0]-12-left) if icon and not library_art and picture[0] >= right-75 else tw
+    title_w = section_w if ty < picture[1]+picture[3] and ty+title_h > picture[1] else tw
     # If media is explicitly enabled for a text preset, reserve its column.
     accent = (left-14, sy+6 if section else ty+8, 5, 22 if section else 34)
     if preset in ('minimal', 'icon') and not section:
         accent = (left, ty-9, 52, 5)
-    return ((left, sy, section_w, 32), picture, (left, ty, title_w, title_h),
+    if preset == 'typeset':
+        accent = (12, 14, 5, h-28)
+    return ((left, sy, section_w, section_h), picture, (left, ty, title_w, title_h),
             (left, ty+title_h, tw, detail_h), accent, (left, h-20, tw, 6))
+
+
+def poster_size(h):
+    height = min(h-32, 166)
+    return height*2//3, height
+
+
+def title_width(text):
+    """Approximate the shipped 36-unit bold font; Kodi does the final clipping."""
+    return sum(0 if combining(c) else 37 if east_asian_width(c) in ('W', 'F') else
+               11 if c in " .,:;!'ijlI|" else 31 if c in 'MWmw@' else
+               24 if c.isupper() else 20 for c in text)
+
+
+def title_lines(title, width):
+    """At most one deliberate break. Prefer whole words; never shrink the font."""
+    if title_width(title) <= width:
+        return title
+    words = title.split()
+    if not words:
+        return ''
+    if title_width(words[0]) > width:
+        # Unspaced scripts and very long first words still get a second line.
+        used = 0
+        for index, char in enumerate(title):
+            used += title_width(char)
+            if used > width and index:
+                return title[:index] + '[CR]' + title[index:]
+        return title
+    if len(words) == 1:
+        return words[0]
+    split = 1
+    while split+1 < len(words) and title_width(' '.join(words[:split+1])) <= width:
+        split += 1
+    return ' '.join(words[:split]) + '[CR]' + ' '.join(words[split:])
+
+
+def header_controls(name, media):
+    """Only the optional chrome is added to WindowXML, once, on the GUI pump."""
+    import xbmcgui
+
+    if name == 'pager':
+        return [xbmcgui.ControlImage(1180, 92, 20, 6, str(media/'mosaic-rule.png')),
+                xbmcgui.ControlImage(1180, 92, 20, 6, str(media/'mosaic-ink-mint.png'))]
+    x, y, w, h = INFO_BOX
+    return [xbmcgui.ControlImage(x, y, w, h, str(media/'mosaic-shade.png')),
+            xbmcgui.ControlLabel(x+18, y+1, w-36, 37, '', 'font25_title', 'FFF3F5F2'),
+            xbmcgui.ControlLabel(x+18, y+38, w-36, 34, '', 'font12', 'FFBDCFD5')]
 
 
 def rect(tile):
@@ -104,6 +178,11 @@ class TileScene:
         self.geometry = {}
         self.sizes = {}
         self.faces = {}
+        # On a second onInit the XML controls may have retained their flags.
+        for id_ in getattr(window, '_mosaic_hidden_titles', ()):
+            self.control(child_ids(id_)[0]+3).setVisible(True)
+        self.hidden_titles: set[int] = set()
+        window._mosaic_hidden_titles = self.hidden_titles
         self.rendered: dict[str, tuple[int, int]] = {}
         self.flights: dict[str, Flight] = {}
         self.front = None
@@ -112,11 +191,68 @@ class TileScene:
         self.focus_art = ''
         self.art_due = float('inf')
         self.art_layer = 'FocusArt'
+        self.info_enabled = False
+        self.info_text: tuple[str, str] | None = None
+
+    def header_group(self, name, create):
+        # WindowXML can deliver onInit again. Keep passive controls with the
+        # window, not with a particular scene or a reusable tile slot.
+        groups = getattr(self.window, '_mosaic_header', None)
+        if groups is None:
+            if not create or not hasattr(self.window, 'addControls'):
+                return ()
+            self.window._mosaic_header = groups = {}
+        if name not in groups and create:
+            controls = header_controls(name, self.media)
+            self.window.addControls(controls)
+            groups[name] = controls
+        return groups.get(name, ())
+
+    def page_indicator(self, label):
+        # The controller owns the accessible "Page n of m" label. Underline
+        # its current position without requiring another focusable control.
+        words = label.split()
+        index = count = 0
+        if len(words) == 4 and words[1].isdecimal() and words[3].isdecimal():
+            index, count = int(words[1]), int(words[3])
+        show = 1 <= index <= count and 2 <= count <= 8
+        controls = self.header_group('pager', show)
+        if controls and show:
+            track, marker = controls
+            track.setWidth(count*24-4)
+            marker.setPosition(1180+(index-1)*24, 92)
+        for c in controls:
+            c.setVisible(show)
+
+    def info_panel(self, title='', detail=''):
+        """After sync, supply passive page info; no arguments clears the strip.
+
+        Enabled only when page.background['info_region'] is True, outside edit.
+        Page/focus changes clear the prior text. Each argument is one literal line.
+        """
+        def line(value):
+            if not self.info_enabled or not isinstance(value, str):
+                return ''
+            return ' '.join(value[:256].replace('[', '(').replace(']', ')').split())
+
+        lines = (line(title), line(detail))
+        if self.info_text == lines:
+            return
+        visible = any(lines)
+        controls = self.header_group('info', visible)
+        if controls:
+            for label, value in zip(controls[1:], lines):
+                label.setLabel(value)
+            for control in controls:
+                control.setVisible(visible)
+        self.info_text = lines
 
     def prop(self, key, text):
         if self.properties.get(key) != text:
             self.window.setProperty('Mosaic.' + key, text)
             self.properties[key] = text
+            if key == 'PageNumber':
+                self.page_indicator(text)
 
     def control(self, id_):
         if id_ not in self.controls:
@@ -140,7 +276,12 @@ class TileScene:
         uri = style.get('pack')
         return uri if uri and self.available(uri) else ''
 
-    def face(self, id_, prefix, tile, page, view, rows, empty, editing):
+    def invalidate_packs(self):
+        """Call before the next sync on resume or a resource add-on change."""
+        self.available.cache_clear()
+        self.faces.clear()  # stationary faces and the shared front must resolve again
+
+    def face(self, id_, prefix, tile, page, view, rows, empty, editing, posters=()):
         _, _, w, h = rect(tile)
         wide_widget = tile.width > 1 and empty is not None
         first = rows[0] if rows and wide_widget else None
@@ -149,7 +290,7 @@ class TileScene:
         spacer = content.get('kind') == 'spacer'
         # Focus hops and move-only syncs don't rewrite/recompute stationary faces.
         inputs = (tile.key, w, h, spec, page.defaults, page.background.get('scene'),
-                  view, first, empty, editing and spacer)
+                  view, first, empty, posters, editing and (spacer or id_ == FRONT))
         if self.faces.get(id_) == inputs:
             return
         self.faces[id_] = inputs
@@ -169,47 +310,100 @@ class TileScene:
         percent, badge = styles.indicators(view, style)
         section = '  ·  '.join(filter(None, (section if metadata else '', badge)))
         preset = style['preset']
+        caption_shelf = preset in ('poster-only', 'showcase')
+        if caption_shelf:
+            # These compositions may promote a cover onto the photo layer.
+            # Never ask Kodi to resolve a remote texture for the promotion.
+            photo = styles.local_image(photo) or (styles.local_image(icon) if library_art else '')
+            if not photo and style['art'] == 'fanart':
+                photo = styles.local_image(cover)
+            icon, library_art = ('' if photo or library_art else icon), False
+        if id_ == FRONT and editing and not spacer:
+            section = '  ·  '.join(filter(None, ('EDIT', section)))
         if spacer:
             title = 'Spacer' if editing else ''
             base_texture = base_texture if editing else ''
             section = details = photo = icon = ''
             percent = None
+        hide_title = bool(preset == 'poster-only' and photo and id_ != FRONT and not metadata)
+        companions = ()
+        if (posters and w > W and not photo and not spacer
+                and preset in ('card', 'progress', 'informational', 'portrait', 'poster')
+                and style['art'] in ('cover', 'auto', 'native')):
+            companions = styles.poster_strip(posters, icon)
+            if companions and not library_art:
+                icon, companions = companions[0], companions[1:]
+                library_art = True
         fit_photo = style.get('fit') == 'fit'
         crop_icon = library_art and style.get('fit', 'crop' if preset in ('portrait', 'poster') else 'fit') == 'crop'
         accent = str(self.media / ('mosaic-ink-'+style['accent']+'.png'))
-        self.prop(prefix+'.Base', base_texture)
-        self.prop(prefix+'.Photo', '' if fit_photo else photo)
-        self.prop(prefix+'.FitPhoto', photo if fit_photo else '')
+        translucent = (preset == 'typeset' and not spacer and not photo and not icon and
+                       'theme' not in spec.get('appearance', {}) and 'theme' not in page.defaults and
+                       'theme' not in content)
+        if id_ == FRONT and not spacer and not photo and style['theme'] == 'navy':
+            base_texture = str(self.media/'mosaic-focus.png')
+        self.prop(prefix+'.Base', '' if translucent else base_texture)
+        crop, fit = ('', photo) if fit_photo else (photo, '')
+        if companions:
+            crop, fit = (companions + ('',))[:2]
+        self.prop(prefix+'.Photo', crop)
+        self.prop(prefix+'.FitPhoto', fit)
         self.prop(prefix+'.Icon', '' if crop_icon else icon)
         self.prop(prefix+'.CropIcon', icon if crop_icon else '')
-        self.prop(prefix+'.Shade', self.shade(style['shade']) if photo else '')
-        self.prop(prefix+'.Ink', accent if not spacer and (title or section) else '')
+        self.prop(prefix+'.Shade', self.shade(style['shade']) if (photo and not hide_title or translucent) else '')
+        self.prop(prefix+'.Ink', accent if not spacer and not hide_title and (title or section) else '')
         self.prop(prefix+'.Meter', accent if percent else '')
         self.prop(prefix+'.Track', '1' if percent is not None else '')
+        # Compute the title budget from the real composition, not character count.
+        # For a wrapped 1×1 title, move the detail into the eyebrow for this face.
+        args = (preset, w, h, bool(icon), library_art)
+        boxes = composition(*args, bool(section), bool(details), percent is not None, strip=len(companions))
+        wrapped = (w == W and h == H and not hide_title and title_width(title) > boxes[2][2])
+        if wrapped:
+            section = '  ·  '.join(filter(None, (section, details)))
+            details = ''
+            boxes = composition(*args, bool(section), False, percent is not None, wrapped=True)
+            title = title_lines(title, boxes[2][2])
         self.prop(prefix+'.Title', title)
         self.prop(prefix+'.Section', section)
         self.prop(prefix+'.Preview', details)
         if id_ == FRONT:
             self.prop('Front.Rim', self.texture('outline', 'navy' if style['accent'] == 'mint' else style['accent']))
-        # Reflow children only on footprint/content changes. Motion frames only move groups.
+        self.reflow(id_, w, h, boxes, percent, len(companions), caption_shelf, hide_title, editing and id_ == FRONT)
+
+    def reflow(self, id_, w, h, boxes, percent, companions, caption_shelf, hide_title, edit_rim):
+        """Child work is confined to content/footprint changes. Flights only move groups."""
         base, extra = child_ids(id_)
-        size = (w, h, preset, bool(icon), library_art, bool(section), bool(details), percent)
-        if self.sizes.get(id_) != size:
-            if self.sizes.get(id_, ())[:2] != (w, h):
-                self.control(id_).setWidth(w)
-                self.control(id_).setHeight(h)
-            self.sizes[id_] = size
-            for control in (base, base+6, base+7, extra+1):
-                self.box(control, 0, 0, w, h)
-            boxes = composition(preset, w, h, bool(icon), library_art, bool(section), bool(details), percent is not None)
-            for control, box in zip((base+1, base+2, base+3, base+5, extra+2, extra+3), boxes):
-                self.box(control, *box)
-            self.box(extra, *boxes[1])
-            x, y, width, height = boxes[-1]
-            self.box(extra+4, x, y, max(1, round(width*(percent or 0)/100)), height)
-            if id_ == FRONT:
-                self.box(base+4, 0, 0, w, h)
-                self.box(base+8, 0, 0, w, h)
+        if hide_title != (id_ in self.hidden_titles):
+            self.control(base+3).setVisible(not hide_title)
+            if hide_title:
+                self.hidden_titles.add(id_)
+            else:
+                self.hidden_titles.discard(id_)
+        size = (w, h, boxes, percent, companions, caption_shelf, edit_rim)
+        if self.sizes.get(id_) == size:
+            return
+        if self.sizes.get(id_, ())[:2] != (w, h):
+            self.control(id_).setWidth(w)
+            self.control(id_).setHeight(h)
+        self.sizes[id_] = size
+        self.box(base, 0, 0, w, h)
+        for control, box in zip((base+1, base+2, base+3, base+5, extra+2, extra+3), boxes):
+            self.box(control, *box)
+        self.box(extra, *boxes[1])
+        top = max(0, boxes[0][1]-8) if caption_shelf else 0
+        self.box(base+7, 0, top, w, h-top)
+        x, y, pw, ph = boxes[1]
+        for i, ctrl in enumerate((base+6, extra+1), 1):
+            box = (x-i*(pw+8), y, pw, ph) if i <= companions else (0, 0, w, h)
+            self.box(ctrl, *box)
+        x, y, width, height = boxes[-1]
+        self.box(extra+4, x, y, max(1, round(width*(percent or 0)/100)), height)
+        if id_ == FRONT:
+            self.box(base+4, 0, 0, w, h)
+            # Leave room for the independent gold carry/preview rim.
+            edge = 8 if edit_rim else 0
+            self.box(base+8, edge, edge, w-2*edge, h-2*edge)
 
     def position(self, key, point):
         xy = round(point[0]), round(point[1])
@@ -230,8 +424,12 @@ class TileScene:
     def backdrop(self, background, view, now, changed, reduced):
         style = styles.background_style(background)
         scene = style.get('scene')
-        texture = (self.texture('scene', scene) if scene and scene != 'classic' and 'theme' not in background
-                   else self.texture('back', style['theme']))
+        if 'theme' in background or scene in (None, 'classic'):
+            texture = self.texture('back', style['theme'])
+        elif scene == 'plain':
+            texture = str(self.media/'mosaic-rule.png')
+        else:
+            texture = self.texture('scene', scene)
         self.prop('Background', texture)
         # Keep the installed resource *under* the focus layer: even a stale or
         # undecodable local metadata image can never black out the fallback.
@@ -254,13 +452,21 @@ class TileScene:
             self.prop(self.art_layer, self.focus_art)
             self.art_due = float('inf')
 
-    def sync(self, page, front, views, widgets, empty_messages, now, slide=1, editing=False):
+    def sync(self, page, front, views, widgets, empty_messages, now, slide=1, editing=False, *, posters=None):
+        """Optional posters maps tile keys to lists/tuples of local cover URIs.
+
+        Wide cover-based faces use up to two companions beside their primary
+        cover. A background image or an art mask takes precedence. Omitting
+        the mapping on a subsequent sync restores the original composition.
+        """
         state = page.grid
         changed = self.page_id is not None and self.page_id != page.id
         self.page_id = page.id
         if changed:
-            self.available.cache_clear()
-            self.faces.clear()
+            self.invalidate_packs()
+        self.info_enabled = page.background.get('info_region', False) is True and not editing
+        if changed or front != self.front or self.info_text is None or not self.info_enabled:
+            self.info_panel()
         self.backdrop(page.background, views.get(front), now, changed, state.reduced_motion)
         if changed:
             self.slots.clear()
@@ -280,6 +486,7 @@ class TileScene:
         for i in range(SLOTS):
             if i not in occupied:
                 self.prop(f'Face{i}.Present', '')
+        front_args = None
         for tile in state.tiles:
             key = tile.key
             i = self.slots[key]
@@ -287,7 +494,12 @@ class TileScene:
             x, y, w, h = rect(tile)
             end = (x, y)
             self.box(FIRST+i, x, y, w, h)
-            self.face(FACE+i, prefix, tile, page, views.get(key), widgets.get(key), empty_messages.get(key), editing)
+            candidates = posters.get(key, ()) if posters and tile.width > 1 else ()
+            supplied = tuple(candidates[:8]) if isinstance(candidates, (list, tuple)) else ()
+            args = (tile, page, views.get(key), widgets.get(key), empty_messages.get(key), editing, supplied)
+            self.face(FACE+i, prefix, *args)
+            if key == front:
+                front_args = args
             flight = self.flights.get(key)
             if changed and not state.reduced_motion:
                 start = (x + slide * 1920, y)
@@ -304,8 +516,8 @@ class TileScene:
                     self.flights.pop(key, None)
                     self.position(key, end)
             self.prop(prefix+'.Present', '1')
-        if front is not None:
-            self.face(FRONT, 'Front', state.tile(front), page, views.get(front), widgets.get(front), empty_messages.get(front), editing)
+        if front_args is not None:
+            self.face(FRONT, 'Front', *front_args)
             if front != self.front:
                 self.control(FRONT).setPosition(*self.rendered[front])
         self.front = front

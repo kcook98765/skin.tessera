@@ -550,7 +550,7 @@
 					<include content="InfoDialogButton">
 						<param name="id" value="446" />
 						<param name="icon" value="icons/infodialogs/director.png" />
-						<param name="label" value="Add actor to Mosaic" />
+						<param name="label" value="Add actor" />
 						<param name="onclick_1" value="RunScript(script.mosaic.layout,add-info,actor)" />
 						<param name="visible" value="Control.IsVisible(445) + [String.IsEqual(ListItem.DBType,movie) | String.IsEqual(ListItem.DBType,tvshow) | String.IsEqual(ListItem.DBType,episode)] + !String.IsEmpty(Container(50).ListItem.Label)" />
 					</include>
@@ -745,6 +745,16 @@
 					<label>$LOCALIZE[31125]   ·   Down: Add actor to Mosaic</label>
 					<visible>Control.IsVisible(446)</visible>
 				</control>
+			</control>
+			<control type="label">
+				<visible>Control.HasFocus(446)</visible>
+				<top>10</top>
+				<left>74</left>
+				<width>1050</width>
+				<height>44</height>
+				<shadowcolor>text_shadow</shadowcolor>
+				<scroll>true</scroll>
+				<label>$INFO[Container(50).ListItem.Label,Add to Mosaic  ·  ]</label>
 			</control>
 			<control type="group">
 				<visible>Control.HasFocus(138)</visible>

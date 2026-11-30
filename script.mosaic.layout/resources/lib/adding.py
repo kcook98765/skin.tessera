@@ -11,7 +11,8 @@ from .canvasstore import MAX_BYTES, NAMED, reference, text
 from .grid import Grid, GridState, SIZE
 
 PRESETS = ('card', 'poster', 'fanart', 'portrait', 'minimal', 'compact', 'progress')
-MEMBER_KINDS = {'actor': ('movie', 'tvshow', 'episode'), 'set': ('movie',), 'tvshow': ('episode',)}
+MEMBER_KINDS = {'actor': ('movie', 'tvshow', 'episode'), 'set': ('movie',), 'tvshow': ('episode',),
+                'genre': ('movie', 'tvshow')}
 MEMBER_LIMIT = 6
 
 
@@ -32,6 +33,8 @@ class Preview(NamedTuple):
 def same_content(a, b):
     if a['kind'] != b['kind']:
         return False
+    if a['kind'] == 'season' and a['season'] != b['season']:
+        return False  # the provider IDs on season references belong to the show
     left, right = a.get('unique', {}), b.get('unique', {})
     common = left.keys() & right.keys()
     if common:
@@ -63,7 +66,7 @@ def _place(page, ref, preset, footprint=(1, 1), allow_duplicate=False):
     if not allow_duplicate and any(same_content(s['content'], ref) for s in page.specs.values()):
         raise Duplicate('This content is already on the page.')
     kind = ref['kind']
-    action = 'browse' if kind in (*NAMED, 'tvshow', 'album', 'music-artist') else 'info'
+    action = 'browse' if kind in (*NAMED, 'tvshow', 'season', 'album', 'music-artist') else 'info'
     if kind in ('heading', 'spacer', 'color', 'clock', 'date'):
         action = 'none'
     spec = {'content': deepcopy(ref), 'action': action, 'appearance': {'preset': preset} if preset else {}}
@@ -112,9 +115,16 @@ def _select(dialog, title, options):
     return i if 0 <= i < len(options) else None
 
 
+def season_label(ref):
+    suffix = 'Specials' if ref['season'] == 0 else f'Season {ref["season"]}'
+    return f'{ref["title"]} · {suffix}'
+
+
 def choose_preview(book, ref, dialog, members, *, confirm=True):
     """Drive native choices and confirmation without saving. Back returns None."""
     title = ref.get('name') or ref.get('title') or ref['kind'].title()
+    if ref['kind'] == 'season':
+        title = season_label(ref)
     pages = [p for p in book.pages if sum(t.width*t.height for t in p.grid.tiles) < SIZE*SIZE]
     options = [f'{book.pages.index(p)+1}. {p.name}' for p in pages]
     if len(book.pages) < MAX_PAGES:

@@ -28,6 +28,32 @@ def items(key):
     return content.collection(request, key)
 
 
+def open_living(key, card, action):
+    """Open the media shown on the tile. Never reload its rotating source here."""
+    if action == "none":
+        return ""
+    if card is None:
+        return "No matching media in this library."
+    suffix = {"movie": "Movie", "episode": "Episode", "tvshow": "TVShow"}.get(card.kind)
+    if suffix is None:
+        return "This item cannot be opened."
+    result = request("VideoLibrary.Get" + suffix + "Details",
+                     {**card.reference, "properties": ["title", "plot"]})
+    row = result.get(card.kind + "details") if isinstance(result, dict) else None
+    label = content._label(row.get("title") or row.get("label")) if isinstance(row, dict) else ""
+    if label != card.title:
+        return "The displayed item has changed in the Kodi library."
+    if action in ("play", "resume") and card.kind != "tvshow":
+        xbmcgui.Window(10000).setProperty("Mosaic.ReturnKey", key)
+        params = {"item": card.reference, "options": {"resume": action == "resume"}}
+        if request("Player.Open", params) is None:
+            return "Kodi could not play this item."
+    else:
+        plot = content._label(row.get("plot"), 1800) if isinstance(row, dict) else ""
+        xbmcgui.Dialog().textviewer(card.title, "\n\n".join(filter(None, (card.detail, plot))) or card.title)
+    return ""
+
+
 def browse(key, media):
     """Browse the collection and optionally play a selected library item."""
     title, empty = WIDGETS[key]

@@ -11,7 +11,7 @@ from uuid import uuid4
 import xbmc
 import xbmcgui
 
-from . import adding, canvas_content, kodi_content, resource_art
+from . import adding, canvas_content, kodi_content, living, resource_art, styles
 from .editor import Launcher
 
 XML = 'MosaicHome.xml'
@@ -24,11 +24,26 @@ class Services:
     items = staticmethod(kodi_content.items)
     browse = staticmethod(kodi_content.browse)
     choices = staticmethod(canvas_content.choices)
+    page_members = staticmethod(canvas_content.page_members)
     describe = staticmethod(canvas_content.describe)
     refresh_interval = staticmethod(canvas_content.refresh_interval)
     open_item = staticmethod(canvas_content.open_item)
     resources = staticmethod(resource_art.choices)
     available = staticmethod(resource_art.available)
+    open_living = staticmethod(kodi_content.open_living)
+
+    @staticmethod
+    def living_cards(kind, genre, actor):
+        return living.load_cards(kodi_content.request, kind, genre=genre, actor=actor)
+
+    @staticmethod
+    def living_view(kind, card):
+        section = {'random-movie': 'LIBRARY PICK', 'random-show': 'LIBRARY PICK',
+                   'recently-added-movies': 'RECENT MOVIE', 'recently-added-episodes': 'RECENT EPISODE'}[kind]
+        if card is None:
+            return canvas_content.View(section.title(), '', 'No matching media in this library.')
+        artwork = card.artwork if styles.local_fanart(canvas_content.View('', '', fanart=card.artwork)) else ''
+        return canvas_content.View(card.title, section, card.detail, artwork)
 
     @staticmethod
     def choose_add(book, ref):

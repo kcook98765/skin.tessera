@@ -14,7 +14,7 @@ from typing import NamedTuple
 import xbmc
 import xbmcgui
 
-from .adding import MEMBER_LIMIT
+from .adding import MEMBER_LIMIT, season_label
 from .content import resume_seconds
 from .canvasstore import reference as validate_reference
 from .kodi_content import request
@@ -23,7 +23,8 @@ LIMIT = 500
 PICK_LIMIT = 100
 CACHE_SECONDS = 30
 TITLE_LIMIT = 16
-TITLE_KINDS = ('movie', 'tvshow', 'episode', 'musicvideo')
+TITLE_KINDS = ('movie', 'tvshow', 'episode', 'musicvideo', 'album', 'song')
+SEASON_FIELDS = ('season', 'showtitle', 'tvshowid', 'art')
 
 
 class View(NamedTuple):
@@ -91,6 +92,10 @@ def _integer(value):
     return value if type(value) is int and value >= 0 else None
 
 
+def _dbid(value):
+    return type(value) is int and 0 < value <= 2147483647
+
+
 def _response_rows(method, key, options):
     result = request(method, options)
     if not isinstance(result, dict):
@@ -104,9 +109,12 @@ def _response_rows(method, key, options):
 @lru_cache(maxsize=24)
 def _catalog_slice(kind, _bucket):
     schema = CATALOG[kind]
-    return _response_rows(schema.method, schema.collection, {
+    params: dict = {
         "properties": list(schema.fields), "limits": {"start": 0, "end": LIMIT},
-    })
+    }
+    if kind in ('album', 'song'):
+        params['includesingles'] = True
+    return _response_rows(schema.method, schema.collection, params)
 
 
 def _rows(kind):
@@ -129,6 +137,8 @@ def _unique(row):
 
 
 def _reference(kind, row):
+    if kind == 'music-artist':
+        return _artist_reference(row)
     ref: dict = {"kind": kind, "title": _title(row)}
     for key in ("year", "season", "episode"):
         if key != "year" and kind != "episode":
@@ -163,6 +173,18 @@ def _match_name(left, right):
 def _matches(reference, rows):
     kind = reference["kind"]
     unique = reference.get("unique", {})
+    if kind == 'music-artist':
+        mbid = unique['musicbrainzartistid'].lower() if unique else ''
+        artists = []
+        for row in rows:
+            if row.get('artist') != reference['title']:
+                continue
+            candidate = _artist_reference(row)
+            if candidate is None:
+                return []  # a malformed namesake cannot be ruled out
+            if not mbid or candidate.get('unique', {}).get('musicbrainzartistid') == mbid:
+                artists.append(row)
+        return artists
     if isinstance(unique, dict) and unique:
         matched = [row for row in rows if any(_unique(row).get(k) == v for k, v in unique.items())]
         if matched:
@@ -265,6 +287,21 @@ def metadata_label(value):
         r'://|^[/\\]|^[A-Za-z]:[/\\]', value.strip())
 
 
+def _artist_reference(row):
+    # Audio.Details.Artist has a scalar artist (not title or displayartist).
+    name = row.get('artist')
+    if not metadata_label(name) or name != text(name, 256) or not name.isprintable():
+        return None
+    ids = row.get('musicbrainzartistid')
+    ref = {'kind': 'music-artist', 'title': name}
+    if ids in ([], ['']):  # CMusicInfoTag::SetArtist can set a single empty ID
+        return ref
+    if (not isinstance(ids, list) or len(ids) != 1 or not isinstance(ids[0], str)
+            or not re.fullmatch(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', ids[0])):
+        return None
+    return {**ref, 'unique': {'musicbrainzartistid': ids[0].lower()}}
+
+
 def _discriminated(ref):
     if ref.get('unique'):
         return True
@@ -276,26 +313,81 @@ def _discriminated(ref):
     return ref.get('year') or (kind == 'musicvideo' and ref.get('artist'))
 
 
-@lru_cache(maxsize=32)
-def _title_rows(kind, title, _bucket):
-    """One native 'title is' rule. An incomplete result cannot establish identity."""
-    spec = CATALOG[kind]
-    result = request(spec.method, {'filter': {'field': 'title', 'operator': 'is', 'value': title},
-                                   'limits': {'start': 0, 'end': TITLE_LIMIT + 1}, 'properties': list(spec.fields)})
+def _complete_rows(result, key, maximum):
     if not isinstance(result, dict):
         return ()
-    rows, limits = result.get(spec.collection), result.get('limits')
-    if (not isinstance(rows, list) or len(rows) > TITLE_LIMIT or not isinstance(limits, dict)
-            or limits.get('start') != 0 or limits.get('end') != len(rows) or limits.get('total') != len(rows)):
-        return ()
-    if not all(isinstance(r, dict) and _match_name(title, r.get('title')) and type(r.get(spec.id)) is int
-               and r[spec.id] > 0 for r in rows):
+    rows, limits = result.get(key), result.get('limits')
+    if (not isinstance(rows, list) or len(rows) > maximum or not isinstance(limits, dict)
+            or not all(type(limits.get(k)) is int for k in ('start', 'end', 'total'))
+            or (limits['start'], limits['end'], limits['total']) != (0, len(rows), len(rows))
+            or not all(isinstance(row, dict) for row in rows)):
         return ()
     return tuple(rows)
 
 
+@lru_cache(maxsize=32)
+def _title_rows(kind, title, _bucket):
+    return _query_title_rows(kind, title)
+
+
+def _query_title_rows(kind, title, fields=None):
+    """One native exact-name rule. An incomplete result cannot establish identity."""
+    spec = CATALOG[kind]
+    field = {'music-artist': 'artist', 'album': 'album'}.get(kind, 'title')
+    params: dict = {'filter': {'field': field, 'operator': 'is', 'value': title},
+                    'limits': {'start': 0, 'end': TITLE_LIMIT + 1}, 'properties': list(fields or spec.fields)}
+    if kind == 'music-artist':
+        params.update(albumartistsonly=False, allroles=True)
+    elif kind in ('album', 'song'):
+        params['includesingles'] = True
+    rows = _complete_rows(request(spec.method, params), spec.collection, TITLE_LIMIT)
+    key = 'artist' if kind == 'music-artist' else 'title'
+    if not all(_match_name(title, r.get(key)) and _dbid(r.get(spec.id)) for r in rows):
+        return ()
+    return rows
+
+
+def _artist_catalog():
+    spec = CATALOG['music-artist']
+    result = request(spec.method, {'properties': list(spec.fields), 'albumartistsonly': False, 'allroles': True,
+                                   'limits': {'start': 0, 'end': LIMIT + 1}})
+    return _complete_rows(result, spec.collection, LIMIT)
+
+
+@lru_cache(maxsize=1)
+def _cached_artist_catalog(_bucket):
+    return _artist_catalog()
+
+
+def _artist_row(ref, fresh=False, allow_rename=True):
+    # Omega supports an 'artist is' rule, but no MusicBrainz artist ID rule.
+    # Use the full namesake set, irrespective of the user's album-artist filter.
+    bucket = int(monotonic() // CACHE_SECONDS)
+    candidates = (_query_title_rows('music-artist', ref['title']) if fresh else
+                  _title_rows('music-artist', ref['title'], bucket))
+    match = resolve(ref, candidates)
+    if match is not None or not allow_rename or not ref.get('unique'):
+        return match
+
+    # A renamed artist can't be discovered by the old name. Only accept the
+    # MBID alone in a complete catalog; never page through a large library.
+    target = ref['unique']['musicbrainzartistid'].lower()
+    renamed = []
+    for row in _artist_catalog() if fresh else _cached_artist_catalog(bucket):
+        ids = row.get('musicbrainzartistid')
+        if not isinstance(ids, list) or not all(isinstance(v, str) for v in ids):
+            return None
+        if any(v.lower() == target for v in ids):
+            if not _dbid(row.get('artistid')) or not _artist_reference(row) or row['artist'] == ref['title']:
+                return None
+            renamed.append(row)
+    return renamed[0] if len(renamed) == 1 else None
+
+
 def _library_row(ref):
     kind = ref['kind']
+    if kind == 'music-artist':
+        return _artist_row(ref)
     rows = _rows(kind)
     matches = _matches(ref, rows)
     if len(matches) > 1:
@@ -318,20 +410,72 @@ def _library_row(ref):
 
 def matched_reference(kind, row):
     """Only offer native media the existing bounded provider can identify again."""
-    if not metadata_label(row.get('title')):
+    if kind != 'music-artist' and not metadata_label(row.get('title')):
         return None
     ref = _reference(kind, row)
-    if any(not metadata_label(ref[k]) for k in ('show', 'artist', 'album') if k in ref):
+    if not ref or any(not metadata_label(ref[k]) for k in ('show', 'artist', 'album') if k in ref):
         return None
     validate_reference(ref)
-    if not _discriminated(ref):
+    if kind != 'music-artist' and not _discriminated(ref):
         return None
     id_key = CATALOG[kind].id
     native_id = row.get(id_key)
-    if type(native_id) is not int or native_id <= 0:
+    if not _dbid(native_id):
         return None
-    match = _library_row(ref)
+    match = _artist_row(ref, fresh=True, allow_rename=False) if kind == 'music-artist' else _library_row(ref)
+    if kind == 'music-artist' and match and _artist_reference(match) != ref:
+        return None
     return ref if match is not None and match.get(id_key) == native_id else None
+
+
+def _season_row(ref):
+    """Resolve the parent first; never treat a season ID as a season number."""
+    title, number = ref.get('title'), ref.get('season')
+    if (not metadata_label(title) or title != text(title, 256) or type(number) is not int
+            or not 0 <= number <= 100000 or not (ref.get('unique') or ref.get('year'))):
+        return None
+    shows = _query_title_rows('tvshow', title, ('title', 'year', 'uniqueid'))
+    ids = ref.get('unique')
+    parents = [r for r in shows if r['title'] == title]
+    if ids:
+        parents = [r for r in parents if ids.items() <= _unique(r).items()]
+    else:
+        parents = [r for r in parents if _integer(r.get('year')) == ref['year']]
+    if len(parents) != 1:
+        return None
+    show_id = parents[0]['tvshowid']
+    result = request('VideoLibrary.GetSeasons', {'tvshowid': show_id, 'properties': list(SEASON_FIELDS),
+                                                 'limits': {'start': 0, 'end': PICK_LIMIT + 1}})
+    rows = _complete_rows(result, 'seasons', PICK_LIMIT)
+    if not all(_dbid(r.get('seasonid')) and _dbid(r.get('tvshowid')) and r['tvshowid'] == show_id
+               and r.get('showtitle') == title and type(r.get('season')) is int for r in rows):
+        return None
+    matches = [r for r in rows if r['season'] == number]
+    return matches[0] if len(matches) == 1 else None
+
+
+@lru_cache(maxsize=24)
+def _season_view(title, number, year, ids, _bucket):
+    ref = {'title': title, 'season': number, 'year': year, 'unique': dict(ids)}
+    season = _season_row(ref)
+    if season is None:
+        return View(season_label(ref), 'SEASON', 'This season is missing or could not be matched.')
+    return View(season_label(ref), 'SEASON', '', *_art(season))
+
+
+def season_reference(row):
+    """Build a locator from parent metadata and season number, including zero for specials."""
+    show = row['parent']
+    if (not _dbid(row.get('seasonid')) or not _dbid(show.get('tvshowid'))
+            or row.get('tvshowid') != show['tvshowid'] or row.get('showtitle') != show.get('title')):
+        return None
+    parent = {**_reference('tvshow', show), 'title': show['title']}
+    if not _discriminated(parent):
+        return None
+    ref = {**parent, 'kind': 'season', 'season': row['season']}
+    validate_reference(ref)
+    match = _season_row(ref)
+    return ref if match and (match['tvshowid'], match['seasonid']) == (row['tvshowid'], row['seasonid']) else None
 
 
 def page_members(ref):
@@ -342,7 +486,7 @@ def page_members(ref):
         if not show or not show.get('tvshowid'):
             return
         rows = (('episode', row) for row in _rows('episode') if row.get('tvshowid') == show['tvshowid'])
-    elif kind in ('actor', 'set'):
+    elif kind in ('actor', 'set', 'genre'):
         rows = ((media, row) for media, row, _ in _associated(kind, ref['name'])
                 if kind != 'set' or media == 'movie')
     else:
@@ -367,7 +511,9 @@ def choices(kind):
         entries = []
         for row in rows[:PICK_LIMIT]:
             view = _view(kind, row)
-            entries.append((" · ".join(filter(None, (view.title, view.detail))), _reference(kind, row)))
+            ref = _reference(kind, row)
+            if ref:
+                entries.append((" · ".join(filter(None, (view.title, view.detail))), ref))
         return entries
     if kind in PEOPLE or kind in COLLECTIONS:
         field = PEOPLE.get(kind) or COLLECTIONS[kind]
@@ -436,6 +582,9 @@ def describe(reference):
         return View(text(reference.get("text")), "")
     if kind in DYNAMIC:
         return _dynamic(kind)
+    if kind == 'season':
+        return _season_view(reference['title'], reference['season'], reference.get('year'),
+                            tuple(sorted(reference.get('unique', {}).items())), int(monotonic() // CACHE_SECONDS))
     if kind in CATALOG:
         row = _library_row(reference)
         if row is not None:
@@ -490,9 +639,11 @@ def open_item(reference, action):
     if kind in PEOPLE or kind in COLLECTIONS:
         return _browse(text(reference.get("name")),
                        [(media, row) for media, row, _ in _associated(kind, reference.get("name", ""))])
+    if kind == 'season':
+        return _open_season(reference, action)
     if kind not in CATALOG:
         return "This tile content is unavailable."
-    row = _library_row(reference)
+    row = _artist_row(reference, fresh=True) if kind == 'music-artist' else _library_row(reference)
     if row is None:
         return "This media is missing or could not be matched."
     schema = CATALOG[kind]
@@ -512,3 +663,18 @@ def open_item(reference, action):
                 CATALOG[media].method, CATALOG[media].collection, query)])
     _show_info(_view(kind, row), row.get("plot") or row.get("description"))
     return ""
+
+
+def _open_season(ref, action):
+    season = _season_row(ref)
+    if season is None:
+        return 'This season is missing or could not be matched.'
+    if action == 'browse':
+        query = {'tvshowid': season['tvshowid'], 'season': season['season'],
+                 'properties': list(CATALOG['episode'].fields), 'limits': {'start': 0, 'end': PICK_LIMIT}}
+        episodes = _response_rows('VideoLibrary.GetEpisodes', 'episodes', query)
+        return _browse(season_label(ref), [('episode', r) for r in episodes
+                      if _dbid(r.get('tvshowid')) and r['tvshowid'] == season['tvshowid']
+                      and type(r.get('season')) is int and r['season'] == season['season']])
+    _show_info(View(season_label(ref), 'SEASON'))
+    return ''

@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from .grid import SIZE, EditResult, Grid, GridState, Tile, focus
 from .layout import BY_KEY
+from .templates import TEMPLATES
 
 MAX_PAGES = 8
 THEMES = ('navy', 'plum', 'teal', 'amber', 'slate')
@@ -140,15 +141,17 @@ class Canvas:
         result = self.grid_edit('add', new_key, tile.width, tile.height, specs=specs)
         return result, new_key if result else None
 
-    def duplicate_page(self):
+    def duplicate_page(self, origin=None, name=None):
         if len(self.book.pages) >= MAX_PAGES:
             return EditResult(False, 'The canvas already has eight pages.')
-        origin = self.page
+        origin = self.page if origin is None else origin
+        if origin not in self.book.pages:
+            return EditResult(False, 'Choose an existing page.')
         keys = {tile.key: instance_id() if tile.key not in BY_KEY else tile.key
                 for tile in origin.grid.tiles}
         grid = replace(origin.grid, tiles=tuple(replace(tile, key=keys[tile.key])
                                                for tile in origin.grid.tiles))
-        clone = replace(origin, id='page-' + uuid4().hex, name=origin.name[:59] + ' copy',
+        clone = replace(origin, id='page-' + uuid4().hex, name=name or origin.name[:59] + ' copy',
                         grid=grid, specs={keys[key]: deepcopy(spec) for key, spec in origin.specs.items()},
                         focus=keys.get(origin.focus) if origin.focus else None,
                         background=dict(origin.background), defaults=dict(origin.defaults))
@@ -200,11 +203,21 @@ class Canvas:
             return self.stage(replace(self.book.update(origin, arriving), active=dest.id))
         return EditResult(False, 'No space on the next page’s entry edge.')
 
-    def add_page(self, name, sample=False):
+    def add_page(self, name, sample=False, *, template=None):
         if len(self.book.pages) >= MAX_PAGES:
             return EditResult(False, 'The canvas already has eight pages.')
         motion = self.preview.reduced_motion
-        if sample:
+        if template is not None:
+            shape = TEMPLATES.get(template)
+            if shape is None:
+                return EditResult(False, 'Choose a known page template.')
+            widgets = {key: {'content': {'kind': 'shortcut', 'key': key},
+                             'action': 'browse', 'appearance': {'preset': 'card'}}
+                       for key in ('recently-added', 'continue-watching')
+                       if any(tile.key == key and tile.width > 1 for tile in shape.tiles)}
+            page = Page('page-'+uuid4().hex, name, GridState(shape.tiles, motion),
+                        specs=widgets, background={'scene': shape.scene})
+        elif sample:
             clock = instance_id()
             page = Page('page-'+uuid4().hex, name, GridState((Tile(clock, 0, 0, 2), Tile('music', 0, 1),
                                                                Tile('pictures', 1, 1)), motion),

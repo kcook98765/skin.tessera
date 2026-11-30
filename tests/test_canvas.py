@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 ADDON = Path(__file__).resolve().parents[1] / 'script.mosaic.layout'
 sys.path.insert(0, str(ADDON))
 from resources.lib.canvas import MAX_PAGES, Book, Canvas, Page, instance_id
-from resources.lib.canvasstore import MAX_BYTES, CanvasStore, decode, encode, reference
+from resources.lib.canvasstore import MAX_BYTES, VERSION, CanvasStore, decode, encode, reference
 from resources.lib.grid import GridState, Tile
 from resources.lib.gridstore import GridStore
 from resources.lib.layout import DEFAULT_ORDER
@@ -124,7 +124,7 @@ class CanvasTests(unittest.TestCase):
 class CanvasStoreTests(unittest.TestCase):
     def test_v3_import_does_not_replace_previous_version_files(self):
         original = Book.from_grid(MINIMAL)
-        legacy = encode(original).replace(b'"version":4', b'"version":3')
+        legacy = json.dumps(dict(json.loads(encode(original)), version=3)).encode()
         old = self.profile / 'canvas.json'
         old.write_bytes(legacy)
         self.assertEqual(self.store.load(), (original, ''))
@@ -133,7 +133,7 @@ class CanvasStoreTests(unittest.TestCase):
         model.add_page('New')
         model.commit(self.store.save)
         self.assertEqual(old.read_bytes(), legacy)
-        self.assertEqual(json.loads(self.store.path.read_bytes())['version'], 4)
+        self.assertEqual(json.loads(self.store.path.read_bytes())['version'], VERSION)
 
     def test_open_store_refuses_to_overwrite_a_later_saved_revision(self):
         original = Book.from_grid(MINIMAL)
@@ -149,7 +149,7 @@ class CanvasStoreTests(unittest.TestCase):
     def test_context_snapshot_binds_the_exact_migration_source(self):
         initial = Book.from_grid(MINIMAL)
         legacy = self.profile / 'canvas.json'
-        legacy.write_bytes(encode(initial).replace(b'"version":4', b'"version":3'))
+        legacy.write_bytes(json.dumps(dict(json.loads(encode(initial)), version=3)).encode())
         book, revision = self.store.snapshot()
         legacy.write_bytes(legacy.read_bytes() + b'\n')
         with self.assertRaisesRegex(OSError, 'changed in another window'):
@@ -268,7 +268,8 @@ class CanvasStoreTests(unittest.TestCase):
             wrong.append(with_page(background={'pack': pack}))
         wrong.append(with_page(specs={key: dict(MOVIE, action='RunScript(example)')}))
         invalid = [json.dumps(obj).encode() for obj in wrong]
-        invalid += [original.replace(b'"version":4', b'"version":4,"version":4'), b'x'*(MAX_BYTES+1)]
+        version = b'"version":' + str(VERSION).encode()
+        invalid += [original.replace(version, version + b',' + version), b'x'*(MAX_BYTES+1)]
         for data in invalid:
             with self.subTest(prefix=data[:80]), self.assertRaises(ValueError):
                 decode(data)

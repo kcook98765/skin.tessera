@@ -59,8 +59,11 @@ def add_info(route):
 
 def add_context():
     def choose(dialog):
-        source = context_source.from_listitem(getattr(sys, 'listitem', None),
-                                              xbmc.getInfoLabel('Container.FolderPath'),
+        folder = xbmc.getInfoLabel('Container.FolderPath')
+        window = 'music' if folder.lower().startswith('musicdb://') else 'videos'
+        if not xbmc.getCondVisibility(f'Window.IsActive({window})'):
+            raise adding.AddError(context_source.INVALID)
+        source = context_source.from_listitem(getattr(sys, 'listitem', None), folder,
                                               xbmc.getInfoLabel('Container.PluginName'))
         return _choose_subject(dialog, source)
 

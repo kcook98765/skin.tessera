@@ -18,6 +18,9 @@ RECIPES: dict[str, dict[str, str | bool]] = {
     'clearlogo': {'art': 'clearlogo'},
     'icon': {'metadata': False},
     'informational': {'art': 'none', 'indicators': True},
+    'showcase': {'art': 'fanart', 'metadata': False},
+    'poster-only': {'art': 'cover', 'fit': 'fit', 'metadata': False},
+    'typeset': {'art': 'none'},
 }
 ACCENTS = {'mint': '#9decd9', 'gold': '#ffd48e', 'rose': '#ffb7ce',
            'ice': '#9ddcff', 'pearl': '#edf1f3'}
@@ -30,9 +33,19 @@ SCENES = {'cinema': ('Cinema', 'amber', 'fanart', 'gold', 'focused'),
           'minimalist': ('Minimalist', 'slate', 'minimal', 'pearl', 'static'),
           'music': ('Music', 'plum', 'poster', 'rose', 'static'),
           'science-fiction': ('Science fiction', 'teal', 'progress', 'ice', 'focused'),
-          'classic': ('Classic', 'navy', 'card', 'mint', 'static')}
+          'classic': ('Classic', 'navy', 'card', 'mint', 'static'),
+          'plain': ('Plain', 'slate', 'card', 'pearl', 'static')}
+
+
+class _BooleanChoices(tuple):
+    # CanvasStore validates enum membership. JSON 0 and 1 compare equal to
+    # False and True in a normal tuple, but aren't boolean style values.
+    def __contains__(self, value):
+        return type(value) is bool
+
+
 BACKGROUND_ENUMS = {'scene': tuple(SCENES), 'mode': ('static', 'focused'),
-                    'shade': TILE_ENUMS['shade']}
+                    'shade': TILE_ENUMS['shade'], 'info_region': _BooleanChoices((False, True))}
 
 
 def with_scene(background, scene):
@@ -85,20 +98,42 @@ def indicators(view, style):
     return percent, badge
 
 
-def local_fanart(view):
+def local_image(uri):
     """An image:// wrapper alone is not proof of locality (it can wrap HTTPS).
 
-    Pass the original spelling to Kodi. Do not inspect files, warm its cache or
-    promote a portrait to a full-screen image when no fanart is available.
+    Pass the original spelling to Kodi. No file probes or cache warming.
     """
-    uri = getattr(view, 'fanart', '')
     if not isinstance(uri, str) or not uri or len(uri) > 4096:
         return ''
-    path = unquote(uri[8:].removesuffix('/')) if uri.startswith('image://') else uri
+    path = uri
+    if uri.startswith('image://'):
+        wrapped = uri[8:].removesuffix('/')
+        # Only an ordinary wrapped path, not a typed image source (type@url)
+        # or a wrapper with texture options. Check delimiters *before* decoding.
+        if any(c in wrapped for c in '@?#|'):
+            return ''
+        path = unquote(wrapped)
     path = path.replace('\\', '/')
     if path.startswith('//') or not path.isprintable():
         return ''
     if (path.startswith(('/', 'special://thumbnails/', 'special://profile/', 'special://masterprofile/',
-                         'resource://resource.images.')) or re.match(r'^[a-zA-Z]:/', path)):
+                         'resource://resource.images.')) or re.match(r'^[a-zA-Z]:/(?!/)', path)):
         return uri
     return ''
+
+
+def local_fanart(view):
+    return local_image(getattr(view, 'fanart', ''))
+
+
+def poster_strip(candidates, primary):
+    """Render data only. Inspect at most eight supplied URIs; select two."""
+    selected = []
+    if isinstance(candidates, (tuple, list)):
+        for candidate in candidates[:8]:
+            uri = local_image(candidate)
+            if uri and uri != primary and uri not in selected:
+                selected.append(uri)
+                if len(selected) == 2:
+                    break
+    return tuple(selected)

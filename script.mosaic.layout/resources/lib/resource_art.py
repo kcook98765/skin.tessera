@@ -26,7 +26,12 @@ def valid(uri):
 
 
 def available(uri):
-    return bool(valid(uri) and xbmcvfs.exists(uri))
+    if not valid(uri):
+        return False
+    pack = uri.split('/')[2]
+    state = request('Addons.GetAddonDetails', {'addonid': pack, 'properties': ['enabled']})
+    addon = state.get('addon') if isinstance(state, dict) else None
+    return isinstance(addon, dict) and addon.get('enabled') is True and xbmcvfs.exists(uri)
 
 
 def packs():
