@@ -1,44 +1,41 @@
-"""Source-only motion checks: clocked input, XML rectangles and native handoff guards."""
+"""Replay real controller events against the shipped XML control pool and a fake clock."""
 
-import importlib.util
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 from xml.etree import ElementTree as ET
 
-ADDON = Path(__file__).resolve().parents[1] / "script.mosaic.layout"
-MEDIA = ADDON / "resources/skins/Default/media"
-XML = MEDIA.parent / "1080i/MosaicHome.xml"
+ADDON = Path(__file__).resolve().parents[1] / 'script.mosaic.layout'
+MEDIA = ADDON / 'resources/skins/Default/media'
+XML = MEDIA.parent / '1080i/MosaicHome.xml'
 sys.path.insert(0, str(ADDON))
-from resources.lib.layout import DEFAULT_ORDER
+from resources.lib import editor, renderer as r
+from resources.lib.content import Media
+from resources.lib.grid import DEFAULT_STATE, GridState, Tile
+from resources.lib.gridstore import GridStore
+from resources.lib.layout import BY_KEY, DEFAULT_ORDER
+from resources.lib.presets import FACTORY, MINIMAL
 from resources.lib.storage import LayoutStore
-
-# Load the adapter against explicit test doubles (never execute Kodi or its stubs).
-spec = importlib.util.spec_from_file_location("resources.lib.motion_under_test", ADDON / "resources/lib/launcher.py")
-motion = importlib.util.module_from_spec(spec)
-with patch.dict(sys.modules, xbmc=SimpleNamespace(), xbmcgui=SimpleNamespace(WindowXML=object)):
-    spec.loader.exec_module(motion)
 
 
 class Control:
-    def __init__(self, node):
-        self.position = (int(node.findtext("left")), int(node.findtext("top")))
-
-    def getPosition(self):
-        return self.position
-
     def setPosition(self, x, y):
-        self.position = (x, y)
+        self.xy = (x, y)
+
+    def setWidth(self, w):
+        self.w = w
+
+    def setHeight(self, h):
+        self.h = h
 
 
 class Window:
     def __init__(self):
-        self.controls = {int(n.get("id")): Control(n) for n in ET.parse(XML).findall(".//control[@id]")}
+        self.controls = {int(n.get('id')): Control() for n in ET.parse(XML).findall('.//control[@id]')}
         self.props = {}
-        self.focus = motion.FIRST
+        self.focus = None
 
     def getControl(self, id_):
         return self.controls[id_]
@@ -47,13 +44,11 @@ class Window:
         return self.focus
 
     def setFocusId(self, id_):
+        assert id_ in self.controls
         self.focus = id_
 
     def setProperty(self, key, value):
         self.props[key] = value
-
-    def clearProperty(self, key):
-        self.props.pop(key, None)
 
 
 class MotionTests(unittest.TestCase):
@@ -61,102 +56,152 @@ class MotionTests(unittest.TestCase):
         tmp = TemporaryDirectory(dir=Path(__file__).parent)
         self.addCleanup(tmp.cleanup)
         self.profile = Path(tmp.name)
-        self.store = LayoutStore(self.profile)
         self.window = Window()
-        self.ui = motion.Launcher(self.window, self.store, MEDIA, self.profile)
-        clock = patch.object(motion, 'monotonic', return_value=0.0)
+        self.services = Mock()
+        self.services.empty = {'recently-added': 'New movies appear here.', 'continue-watching': 'Nothing in progress.'}
+        self.services.items.return_value = ()
+        self.services.unavailable.return_value = ''
+        clock = patch.object(editor, 'monotonic', return_value=0.0)
         self.clock = clock.start()
         self.addCleanup(clock.stop)
-        self.ui.handle('init', None)
 
-    def test_rebase_two_swaps_and_cancel_while_moving(self):
-        ui = self.ui
-        scene = ui.scene
-        anchors = scene.anchors
-        ui.handle('click', motion.EDIT)
-        ui.handle('click', motion.FIRST)
-        ui.handle('focus', motion.FIRST+1)
-        self.assertEqual(set(scene.flights), {'movies', 'tvshows'})
-        scene.frame(motion.TRAVEL / 4)
-        a, b = anchors[0][0], anchors[1][0]
-        self.assertTrue(a < scene.groups['movies'].position[0] < scene.groups['tvshows'].position[0] < b)
-        self.assertEqual(scene.overlay.position, scene.groups['movies'].position)
-        # Second direction arrives *between* frames. Retarget from t=.5, not
-        # the previous painted frame, stale departure, or previous destination.
-        self.clock.return_value = motion.TRAVEL / 2
-        ui.handle('focus', motion.FIRST+5)
-        scene.frame(self.clock.return_value)
-        self.assertEqual(scene.overlay.position, (round((a+b)/2), anchors[0][1]))
-        self.assertEqual(self.window.props['Mosaic.Front.Title'], 'Movies')
-        self.assertEqual(self.window.props['Mosaic.Slot5.Title'], 'Movies')
-        self.assertEqual(self.window.props['Mosaic.PickedSlot'], '5')
-        self.clock.return_value = motion.TRAVEL
-        scene.frame(self.clock.return_value)
-        self.assertEqual(scene.groups['tvshows'].position, anchors[0])
-        self.assertNotIn(scene.overlay.position, anchors)
-        ui.handle('back', None)
-        scene.frame(self.clock.return_value + motion.TRAVEL + 0.001)
-        self.assertEqual(scene.flights, {})
-        self.assertEqual([scene.groups[key].position for key in DEFAULT_ORDER], anchors)
-        self.assertEqual(scene.overlay.position, anchors[0])
-        self.assertEqual(self.window.focus, motion.FIRST)
-        self.assertEqual(self.window.props['Mosaic.PickedSlot'], '')
+    def start(self, state=FACTORY, key=''):
+        self.store = GridStore(self.profile, default=state)
+        self.ui = editor.Launcher(self.window, self.store, MEDIA, self.services, key)
+        self.ui.handle('init')
+        return self.ui
+
+    def remote(self, *actions):
+        for action in actions:
+            if action in ('select', 'back'):
+                self.ui.handle(action)
+            else:
+                self.ui.handle('direction', action)
+
+    def test_two_swaps_rebase_and_cancel_in_flight(self):
+        ui = self.start(DEFAULT_STATE)
+        self.remote('up', 'select', 'select', 'right')
+        sc = ui.scene
+        self.assertEqual(set(sc.flights), {'movies', 'tvshows'})
+        sc.frame(r.TRAVEL / 4)
+        self.assertTrue(r.X < sc.rendered['movies'][0] < sc.rendered['tvshows'][0] < r.X+r.DX)
+        self.clock.return_value = r.TRAVEL/2
+        self.remote('down')  # new destination between frames
+        sc.frame(self.clock.return_value)
+        self.assertEqual(sc.rendered['movies'], (round(r.X+r.DX/2), r.Y))
+        self.assertEqual(self.window.controls[r.FRONT].xy, sc.rendered['movies'])
+        self.assertEqual(self.window.focus, r.FIRST)
+        self.assertEqual(self.window.props['Mosaic.Pending'], '1')
+        self.clock.return_value = r.TRAVEL
+        sc.frame(self.clock.return_value)
+        self.assertEqual(sc.rendered['tvshows'], (r.X, r.Y))
+        self.remote('back')
+        sc.frame(1.0)
+        self.assertEqual(sc.flights, {})
+        self.assertEqual(sc.rendered, {t.key: r.rect(t)[:2] for t in DEFAULT_STATE.tiles})
+        self.assertEqual(self.window.props['Mosaic.Pending'], '')
         self.assertFalse(self.store.path.exists())
 
-    def test_reduce_motion_reachable_and_persists_without_rewriting_order(self):
-        tree = ET.parse(XML)
-        edit = tree.find(".//control[@id='210']")
-        reduce = tree.find(".//control[@id='211']")
-        self.assertEqual(int(edit.findtext('onleft')), motion.REDUCE)
-        self.assertEqual(int(reduce.findtext('onright')), motion.EDIT)
-        self.ui.handle('click', motion.REDUCE)
-        self.assertEqual(self.window.props['Mosaic.MotionLabel'], 'Reduce motion: On')
-        ui = motion.Launcher(self.window, self.store, MEDIA, self.profile)
-        ui.handle('init', None)
-        ui.handle('focus', motion.FIRST+3)
-        ui.handle('focus', motion.EDIT)
-        ui.handle('click', motion.EDIT)
-        self.assertEqual(self.window.focus, motion.FIRST)
-        # A Right after Edit moves focus; only a subsequent Select picks up.
-        right = int(tree.find(".//control[@id='300']").findtext('onright'))
-        ui.handle('focus', right)
-        self.assertIsNone(ui.layout.held)
-        self.assertEqual(ui.layout.order, DEFAULT_ORDER)
-        ui.handle('click', right)
-        ui.handle('focus', right+1)
+    def test_v1_reopens_on_exact_rectangles_without_an_implicit_save(self):
+        order = DEFAULT_ORDER[::-1]
+        legacy = LayoutStore(self.profile)
+        legacy.save(order)
+        before = legacy.path.read_bytes()
+        ui = self.start(key='continue-watching')  # absent from every v1 document
+        self.assertEqual(ui.key, order[0])
+        self.assertEqual(self.window.props['Mosaic.Front.Title'], BY_KEY[order[0]].label)
+        for i, key in enumerate(order):
+            hit = self.window.controls[r.FIRST+r.KEYS.index(key)]
+            self.assertEqual((hit.xy, hit.w, hit.h), ((r.X+i%4*r.DX, r.Y+i//4*r.DY), r.W, r.H))
+            self.assertEqual(ui.scene.rendered[key], hit.xy)
+        self.assertEqual(legacy.path.read_bytes(), before)
+
+    def test_mixed_drag_blocks_at_edge_without_changing_focus(self):
+        ui = self.start()
+        self.remote('up', 'select', 'select', 'left')
+        self.assertIn('Blocked:', self.window.props['Mosaic.Hint'])
+        self.assertEqual(ui.grid.preview, FACTORY)
+        self.assertEqual(ui.grid.held, 'movies')
+        self.assertEqual(self.window.focus, r.FIRST)
+        self.remote('right', 'select')
+        self.assertEqual(self.store.load()[0].tile('movies'), Tile('movies', 1, 0, 2))
+        self.assertEqual(self.store.load()[0].tile('tvshows'), Tile('tvshows', 0, 0))
+
+    def test_resize_renders_blocker_and_requires_select_or_back(self):
+        ui = self.start(DEFAULT_STATE)
+        self.remote('up', 'select')
+        for confirm in ('back', 'select'):
+            self.services.choose.side_effect = [0, 1]  # Movies, 2×1 (TV shows obstructs)
+            self.remote('up', 'select')
+            self.assertTrue(ui.grid.pending)
+            self.assertIn('Moves TV shows', self.window.props['Mosaic.Hint'])
+            ui.scene.frame(1.0)
+            self.assertEqual(self.window.controls[r.FRONT].w, r.W+r.DX)
+            self.assertEqual(self.window.controls[r.FACE+1].xy, (r.X, r.Y+3*r.DY))
+            self.assertEqual(self.store.load()[0], DEFAULT_STATE)
+            self.remote(confirm)
+            if confirm == 'back':
+                self.assertEqual(self.window.controls[r.FRONT].w, r.W)
+                self.assertFalse(self.store.path.exists())
+        self.assertEqual(self.store.load()[0].tile('movies').width, 2)
+        self.assertFalse(ui.grid.pending)
+
+    def test_empty_add_remove_undo_and_presets_are_reachable(self):
+        ui = self.start(GridState(()), 'missing')
+        self.assertEqual(self.window.focus, r.EDIT)
+        self.remote('select')
+        self.assertEqual(self.window.focus, r.ADD)
+        self.services.choose.return_value = 0
+        self.remote('select', 'select')  # add preview and save
+        self.assertEqual(ui.key, 'movies')
+        self.remote('up', 'right', 'right', 'select')  # Resize → Add → Remove
+        self.assertEqual(ui.grid.preview.tiles, ())
+        self.remote('select')
+        self.assertEqual(self.store.load()[0].tiles, ())
+        self.remote('right', 'right', 'select')  # Add → Remove → Undo
+        self.assertEqual(ui.grid.committed.tiles, (Tile('movies', 0, 0),))
+        self.services.choose.return_value = 2
+        self.remote('right', 'right', 'select', 'select')  # Arrange → Presets → Minimal
+        self.assertEqual(self.store.load()[0], MINIMAL)
+        self.remote('up', *(['right']*5), 'select')  # Presets again
+        self.assertEqual(self.services.choose.call_args.args[1], ['Mosaic', 'Traditional', 'Minimal'])
+
+    def test_widgets_retain_metadata_and_only_refresh_on_transitions(self):
+        card = Media('movie', 1, 'A film', 'image://poster', '2024', '', 90)
+        self.services.items.side_effect = lambda k: (card,) if k == 'recently-added' else ()
+        ui = self.start(key='recently-added')
+        self.assertEqual(self.window.props['Mosaic.Front.Preview'], 'A film · 2024')
+        self.assertEqual(self.window.props['Mosaic.Front.Icon'], 'image://poster')
+        self.assertEqual(self.services.items.call_count, 2)
+        self.remote('right', 'left')
+        self.assertEqual(self.services.items.call_count, 2)
+        self.remote('select')
+        self.services.browse.assert_called_once_with('recently-added', (card,))
+        self.assertEqual(self.services.items.call_count, 4)
+        base = 1000+(r.FRONT-r.FACE)*10
+        title, section, preview = [self.window.controls[base+i] for i in (3, 1, 5)]
+        self.assertLess(section.xy[1]+section.h, title.xy[1])
+        self.assertLessEqual(title.xy[1]+title.h, preview.xy[1])
         self.assertEqual(ui.scene.flights, {})
-        self.assertEqual(ui.scene.overlay.position, ui.scene.anchors[2])
-        self.assertEqual(ui.scene.groups['music'].position, ui.scene.anchors[1])
-        self.assertFalse(self.store.path.exists())
-        ui.handle('click', right+1)
-        ui.handle('focus', motion.REDUCE)
-        ui.handle('click', motion.REDUCE)
-        self.assertFalse(motion.Launcher(self.window, self.store, MEDIA, self.profile).reduced)
-        self.assertEqual(self.store.load()[0], ui.layout.order)
 
-    def test_title_and_section_are_separate_at_360p_and_hit_targets_stay_named(self):
-        xml = ET.parse(XML)
-        ids = [int(c.get('id')) for c in xml.findall('.//control[@id]')]
-        self.assertEqual(len(set(ids)), len(ids))
-        for group_id in [motion.FACE+i for i in range(len(DEFAULT_ORDER))] + [motion.FRONT]:
-            group = xml.find(".//control[@id='{}']".format(group_id))
-            section, title = group.findall("control[@type='label']")
-            section_bottom = int(section.findtext('top')) + int(section.findtext('height'))
-            self.assertGreaterEqual((int(title.findtext('top')) - section_bottom) // 3, 8)
-            self.assertLessEqual(int(title.findtext('top')) + int(title.findtext('height')), int(group.findtext('height')))
-        for slot, key in enumerate(DEFAULT_ORDER):
-            node = xml.find(".//control[@id='{}']".format(motion.FIRST + slot))
-            self.assertIn('Slot{}.Title'.format(slot), node.findtext('label'))
-            self.assertEqual(node.findtext('focusedcolor')[:2], '00')
-            artwork = Path(self.window.props['Mosaic.Face{}.Icon'.format(slot)])
-            self.assertEqual(artwork, MEDIA / ('mosaic-' + key + '.png'))
-            self.assertTrue(artwork.is_file())
+    def test_reduce_motion_persists_and_placements_snap(self):
+        self.start(DEFAULT_STATE)
+        self.remote('up', 'right', 'select')
+        self.assertTrue(self.store.load()[0].reduced_motion)
+        ui = self.start()
+        self.remote('up', 'select', 'select', 'right')
+        self.assertEqual(ui.scene.flights, {})
+        self.assertEqual(self.window.controls[r.FRONT].xy, (r.X+r.DX, r.Y))
+        self.assertEqual(ui.grid.held, 'movies')
 
-    def test_early_foreground_loss_does_not_send_previous_window(self):
-        window = Mock()
-        other = SimpleNamespace(getProperty=lambda key: '')
-        fake_gui = SimpleNamespace(getCurrentWindowId=lambda: 10025, Window=lambda id_: other)
-        with patch.object(motion, 'MosaicWindow', return_value=window), patch.object(motion, 'xbmcgui', fake_gui), \
-             patch.object(motion, 'xbmc', SimpleNamespace(Monitor=Mock)):
-            self.assertIsNone(motion.run_window(str(ADDON), self.store, self.profile))
-        window.close.assert_not_called()
+    def test_failed_placement_can_be_retried_without_losing_preview(self):
+        ui = self.start(DEFAULT_STATE)
+        self.remote('up', 'select', 'select', 'right')
+        with patch.object(self.store, 'save', side_effect=OSError('read only')):
+            self.remote('select')
+        self.assertEqual(ui.grid.committed, DEFAULT_STATE)
+        self.assertTrue(ui.grid.pending)
+        self.assertIn('retry', self.window.props['Mosaic.Hint'])
+        candidate = ui.grid.preview
+        self.remote('select')
+        self.assertEqual(self.store.load()[0], candidate)

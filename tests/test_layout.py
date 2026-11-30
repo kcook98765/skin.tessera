@@ -8,7 +8,7 @@ from xml.etree import ElementTree as ET
 
 ADDON = Path(__file__).resolve().parents[1] / "script.mosaic.layout"
 sys.path.insert(0, str(ADDON))
-from resources.lib.layout import COLUMNS, DEFAULT_ORDER, Layout
+from resources.lib.layout import BY_KEY, DEFAULT_ORDER, Layout
 from resources.lib.storage import LayoutStore, MAX_BYTES
 
 
@@ -112,39 +112,23 @@ class ProfileTests(unittest.TestCase):
 
 
 class WindowContractTests(unittest.TestCase):
-    def test_shipped_focus_graph_matches_spatial_moves_and_reaches_edit(self):
+    def test_shipped_controls_leave_spatial_focus_to_the_grid_controller(self):
         skin = ADDON / "resources" / "skins" / "Default"
         window = ET.parse(skin / "1080i" / "MosaicHome.xml")
         buttons = {int(c.get("id")): c for c in window.findall(".//control[@type='button']")}
-        first = int(window.findtext("defaultcontrol"))
-        edit = 210
-        self.assertIn(int(buttons[edit].findtext("ondown")), range(first, first + COLUMNS))
-        for slot in range(len(DEFAULT_ORDER)):
-            node = buttons[first + slot]
-            layout = Layout()
-            layout.toggle_edit()
-            layout.pickup(slot)
-            direct = set()
+        self.assertIn(int(window.findtext('defaultcontrol')), buttons)
+        ids = [n.get('id') for n in window.findall('.//control[@id]')]
+        self.assertEqual(len(set(ids)), len(ids))
+        for id_, node in buttons.items():
             for direction in ("onleft", "onright", "onup", "ondown"):
-                for link in node.findall(direction):
-                    dest = int(link.text)
-                    self.assertIn(dest, buttons)
-                    if dest != edit and dest != first + slot:
-                        direct.add(dest - first)
-            # A wrong XML link could move native focus somewhere the model rejects.
-            for dest in range(len(DEFAULT_ORDER)):
-                self.assertEqual(layout.move_to(dest), dest in direct)
-                if dest in direct:
-                    self.assertTrue(layout.move_to(slot))
-            if slot < COLUMNS:
-                up = node.findall("onup")
-                self.assertEqual({int(link.text) for link in up}, {edit, first + slot})
-                self.assertEqual(up[1].get("condition"), "!" + up[0].get("condition"))
+                self.assertEqual(int(node.findtext(direction)), id_)
+        for i, key in enumerate(BY_KEY):
+            self.assertIn(f'Face{i}.Title', buttons[300+i].findtext('label'), key)
 
         media = skin / "media"
         literal = {n.text for kind in ("texture", "texturefocus", "texturenofocus")
                    for n in window.iter(kind) if not n.text.startswith("$INFO[")}
-        for name in literal | {"mosaic-" + key + ".png" for key in DEFAULT_ORDER}:
+        for name in literal | {"mosaic-" + key + ".png" for key in BY_KEY}:
             self.assertTrue((media / name).is_file(), name)
 
 
