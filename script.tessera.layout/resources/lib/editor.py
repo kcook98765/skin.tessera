@@ -69,6 +69,7 @@ class Launcher:
         self.background_uri = ''
         self.slide = 1
         self.copied_appearance: dict | None = None
+        self.copied_page_appearance: tuple[dict, dict] | None = None
 
     def session(self):
         # Never expose an uncommitted transfer through the Home return path.
@@ -608,7 +609,8 @@ class Launcher:
         grid, page = self.grid, self.grid.page
         visible = page.background.get('info_region', False)
         item = self.choose('Page appearance', ['Focused information: '+('On' if visible else 'Off'),
-                                               'Reset page appearance', 'Apply copied appearance to all tiles'])
+                                               'Reset page appearance', 'Apply copied appearance to all tiles',
+                                               'Copy page appearance', 'Paste page appearance'])
         if item == 0:
             background = {**page.background, 'info_region': not visible}
             self.stage(grid.update_page(background=background), 'Change focused information?')
@@ -623,6 +625,19 @@ class Launcher:
                 current = specs.get(tile.key, {'content': {'kind': 'shortcut', 'key': tile.key}, 'action': 'browse'})
                 specs[tile.key] = dict(current, appearance=dict(self.copied_appearance))
             self.stage(grid.update_page(specs=specs), 'Replace all tile appearances on this page?')
+        elif item == 3:
+            self.copied_page_appearance = dict(page.background), dict(page.defaults)
+            self.notice = 'Page appearance copied.'
+        elif item == 4:
+            if self.copied_page_appearance is None:
+                self.notice = 'Copy a page appearance first.'
+                return
+            background, defaults = self.copied_page_appearance
+            if (background, defaults) == (page.background, page.defaults):
+                self.notice = 'Page appearance already matches.'
+                return
+            self.stage(grid.update_page(background=dict(background), defaults=dict(defaults)),
+                       'Apply copied page appearance?')
 
     def canvas_menu(self):
         grid, page = self.grid, self.grid.page
