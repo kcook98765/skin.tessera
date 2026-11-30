@@ -80,12 +80,15 @@ class Launcher:
     def tick(self, now):
         if now >= self.clock_check:
             self.clock_check = now + 1.0
+            changed = False
             for key, ref in self.view_refs.items():
                 if ref['kind'] == 'clock':
                     view = self.services.describe(ref)
                     if view != self.views[key]:
                         self.views[key] = view
-                        self.draw()
+                        changed = True
+            if changed:
+                self.draw()
 
     def label(self, key):
         return BY_KEY[key].label if key in BY_KEY else self.views[key].title or self.view_refs[key]['kind'].title()

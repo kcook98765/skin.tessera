@@ -39,7 +39,7 @@ def pack_path(value):
         return False
     parts = value.split('/')[3:]
     return (parts[-1].lower().endswith(('.jpg', '.png')) and all(
-        re.fullmatch(r'[a-zA-Z0-9_ .()~-]{1,96}', p) and p not in ('.', '..') for p in parts))
+        re.fullmatch(r'[a-zA-Z0-9_ .()~-]{1,96}', p) and not p.endswith(('.', ' ')) for p in parts))
 
 
 def appearance(a, background=False):
@@ -121,7 +121,9 @@ def decode(data):
 
 
 def encode(book):
-    motion = book.page.grid.reduced_motion
+    require(type(book) is Book and type(book.pages) is tuple and 1 <= len(book.pages) <= MAX_PAGES and
+            all(type(p) is Page and type(p.grid) is GridState for p in book.pages), 'Expected a canvas book.')
+    motion = book.pages[0].grid.reduced_motion
     require(all(p.grid.reduced_motion == motion for p in book.pages), 'Inconsistent motion preference.')
     doc = {'version': 3, 'active': book.active, 'wrap': book.wrap, 'reduced_motion': motion, 'pages': [
         {'id': p.id, 'name': p.name, 'focus': p.focus, 'background': p.background, 'defaults': p.defaults,
