@@ -578,15 +578,15 @@ class Launcher:
     def layer_setting(self, setting, style, tile_key):
         key = LAYER_SETTINGS[setting]
         values = layers.CHOICES[key]
-        labels = [f'{v}%' if type(v) is int else
+        labels = [f'{v}%' if isinstance(v, int) else
                   'Original colors' if v == 'original' else
                   f'Preset {setting.lower()}' if v == 'preset' else v.replace('-', ' ').capitalize()
                   for v in values]
         labels.append('Use page default' if tile_key else 'Use built-in default')
         selected = values.index(style[key]) if key in style else len(values)
-        values = (*values, None)
-        item = self.choose_visual(setting, labels, self.appearance_previews(key, values, style, False, tile_key), selected)
-        return None if item is None else options.appearance_choice(style, key, values[item])
+        choices = (*values, None)
+        item = self.choose_visual(setting, labels, self.appearance_previews(key, choices, style, False, tile_key), selected)
+        return None if item is None else options.appearance_choice(style, key, choices[item])
 
     def appearance(self, old, background=False, caption='Tile appearance', tile_key=None):
         settings = (['Background source', 'Theme', 'Resource image', 'Backdrop shade', 'Tile spacing',
