@@ -90,7 +90,7 @@ def describe(reference):
     if not isinstance(reference, (dict, MappingProxyType)) or not 3 <= len(reference) <= 4:
         return None
     title, kind = reference.get('title'), reference.get('kind')
-    if not _title(title):
+    if not isinstance(title, str) or not _title(title):
         return None
     if kind == 'favourite' and reference.keys() == {'kind', 'title', 'digest'}:
         digest = reference['digest']
@@ -164,6 +164,7 @@ def _favourites(request):
         title, kind = row.get('title'), row.get('type')
         if not _title(title):
             continue
+        target: tuple[str, str] | tuple[str]
         if kind == 'window':
             window, node = row.get('window'), row.get('windowparameter')
             if window not in _WINDOWS or (node != '' and node not in _NODES.get(window, ())):

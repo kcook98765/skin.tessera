@@ -119,7 +119,7 @@ def _definition(fd, leaf):
             or len(root) > MAX_RULES + 2):
         raise ValueError('Expected a movie smart playlist')
     name = match = None
-    rules = []
+    rules: list[dict[str, str]] = []
     for node in root:
         if (node.tail or '').strip():
             raise ValueError('Unexpected text')
@@ -131,7 +131,8 @@ def _definition(fd, leaf):
                 raise ValueError('Unsupported match')
         elif node.tag == 'rule' and len(rules) < MAX_RULES:
             field = node.get('field')
-            if (field not in ('year', 'genre', 'title') or node.attrib != {'field': field, 'operator': 'is'}
+            if (field is None or field not in ('year', 'genre', 'title')
+                    or node.attrib != {'field': field, 'operator': 'is'}
                     or (node.text or '').strip() or len(node) != 1 or node[0].tag != 'value'
                     or (node[0].tail or '').strip()):
                 raise ValueError('Unsupported movie rule')
@@ -168,6 +169,20 @@ def discover(profile) -> tuple[SourceCard, ...]:
     except (OSError, ValueError):
         return ()
     return tuple(sorted(cards, key=lambda card: (card.title.casefold(), card.reference['leaf'])))
+
+
+def label(profile, ref):
+    """Resolve the current native name without running any library query."""
+    leaf = _leaf(ref)
+    fallback = Path(leaf).stem if leaf else 'Smart playlist'
+    if leaf:
+        try:
+            with _video_dir(profile) as fd:
+                title, _, _ = _definition(fd, leaf)
+            return title
+        except (OSError, ValueError, ET.ParseError):
+            pass
+    return fallback
 
 
 def snapshot(request, profile, ref_or_leaf) -> Snapshot:

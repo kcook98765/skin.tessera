@@ -127,6 +127,8 @@ def spec(key, value):
         require(ref == {'kind': 'shortcut', 'key': key} and action in ('browse', 'none'), 'Invalid shortcut.')
     else:
         reference(ref)
+        if ref['kind'] in SOURCE_KINDS:
+            require(action in ('browse', 'none'), 'Unsupported local source action.')
     require(action in ACTIONS, 'Unknown tile action.')
     appearance(value['appearance'])
 

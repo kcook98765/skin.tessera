@@ -86,6 +86,10 @@ class AddingTests(unittest.TestCase):
                          list(rows[:adding.MEMBER_LIMIT]))
         self.assertTrue(all(created.specs[key]['action'] == 'browse' for key in result.tile_ids))
         self.assertEqual(decode(encode(result.book)), result.book)
+        first = result.tile_ids[0]
+        invalid = replace(created, specs={**created.specs, first: {**created.specs[first], 'action': 'play'}})
+        with self.assertRaisesRegex(ValueError, 'Unsupported local source action'):
+            encode(result.book.update(invalid))
         with self.assertRaisesRegex(adding.AddError, 'No supported'):
             adding.preview_source_page(EMPTY, 'Empty', ())
 

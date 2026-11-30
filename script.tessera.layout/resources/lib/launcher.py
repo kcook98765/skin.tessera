@@ -58,7 +58,7 @@ class Services:
         if kind == 'favourites':
             return canvas_content.View('Kodi favourites', 'COLLECTION', 'Browse saved Kodi shortcuts.')
         if kind == 'smart-playlist':
-            return canvas_content.View(Path(ref['leaf']).stem, 'SMART PLAYLIST', 'Browse matching movies.')
+            return canvas_content.View(playlist_source.label(profile(), ref), 'SMART PLAYLIST', 'Browse matching movies.')
         if kind in ('favourite', 'video-addon'):
             card = local_sources.describe(ref)
             return canvas_content.View(card.title, card.detail.upper())
@@ -67,6 +67,20 @@ class Services:
     @staticmethod
     def favourite_refs():
         return tuple(dict(row.reference) for row in local_sources.list_favourites(REQUEST))
+
+    @staticmethod
+    def playlist_page(ref):
+        playlist = playlist_source.snapshot(REQUEST, profile(), ref)
+        references = []
+        for card in playlist.cards[:adding.MEMBER_LIMIT]:
+            result = REQUEST('VideoLibrary.GetMovieDetails',
+                             {**card.reference, 'properties': ['title', 'year', 'uniqueid']})
+            row = result.get('moviedetails') if isinstance(result, dict) else None
+            if isinstance(row, dict) and row.get('title') == card.title and row.get('movieid') == card.identity:
+                stable = canvas_content.matched_reference('movie', row)
+                if stable:
+                    references.append(stable)
+        return playlist.title, references
 
     @staticmethod
     def pick_source(kind):

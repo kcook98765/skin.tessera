@@ -542,7 +542,7 @@ class Launcher:
             self.notice = 'The canvas already has eight pages.'
             return
         source = self.choose('New page', ['Empty page', 'Layout template', 'Generate from media',
-                                         'Duplicate existing page', 'From Kodi favourites'])
+                                         'Duplicate existing page', 'From Kodi favourites', 'From smart playlist'])
         if source is None:
             return
         template, origin, ref, refs = None, None, None, None
@@ -575,6 +575,14 @@ class Launcher:
                 self.notice = 'No supported Kodi favourites are available.'
                 return
             default_name = 'Kodi favourites'
+        elif source == 5:
+            playlist = self.services.pick_source('smart-playlist')
+            if playlist is None:
+                return
+            default_name, refs = self.services.playlist_page(playlist)
+            if not refs:
+                self.notice = 'No matching library movies can be added from this playlist.'
+                return
         name = self.services.input('Page name', default_name[:64]).strip()
         if not name:
             return
