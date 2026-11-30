@@ -25,6 +25,25 @@ MOVIE = {'content': {'kind': 'movie', 'title': 'Metropolis', 'unique': {'imdb': 
 
 
 class CanvasTests(unittest.TestCase):
+    def test_custom_tile_and_page_duplication_preserve_source_and_mint_ids(self):
+        key = instance_id()
+        original = Page('home', 'Cinema', GridState((Tile(key, 0, 0, 2),)),
+                        {key: MOVIE}, {'theme': 'plum'}, focus=key)
+        c = Canvas(Book((original,), 'home'))
+        result, duplicate = c.duplicate_tile(key)
+        self.assertTrue(result)
+        self.assertEqual(c.page.grid.tile(duplicate), Tile(duplicate, 2, 0, 2))
+        self.assertEqual(c.page.specs[duplicate], MOVIE)
+        c.commit(encode)
+        self.assertTrue(c.duplicate_page())
+        clone = c.page
+        self.assertEqual(clone.name, 'Cinema copy')
+        self.assertEqual(clone.background, original.background)
+        self.assertTrue(set(clone.specs).isdisjoint(c.book.pages[0].specs))
+        self.assertEqual(list(clone.specs.values()), [MOVIE, MOVIE])
+        c.cancel()
+        self.assertEqual(len(c.book.pages), 1)
+
     def test_single_page_does_not_wrap_to_itself(self):
         g = Canvas(replace(Book.from_grid(FACTORY), wrap=True))
         self.assertIsNone(g.navigate('live-tv', 'right'))

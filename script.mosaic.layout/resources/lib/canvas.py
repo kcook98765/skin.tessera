@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from uuid import uuid4
 
@@ -129,6 +130,31 @@ class Canvas:
         if p.grid.tile(p.focus) is None:
             p = replace(p, focus=None)
         return self.stage(self.book.update(p))
+
+    def duplicate_tile(self, key):
+        tile = self.preview.tile(key)
+        if tile is None or key in BY_KEY:
+            return EditResult(False, 'Choose a custom tile to duplicate.'), None
+        new_key = instance_id()
+        specs = {**self.page.specs, new_key: deepcopy(self.page.specs[key])}
+        result = self.grid_edit('add', new_key, tile.width, tile.height, specs=specs)
+        return result, new_key if result else None
+
+    def duplicate_page(self):
+        if len(self.book.pages) >= MAX_PAGES:
+            return EditResult(False, 'The canvas already has eight pages.')
+        origin = self.page
+        keys = {tile.key: instance_id() if tile.key not in BY_KEY else tile.key
+                for tile in origin.grid.tiles}
+        grid = replace(origin.grid, tiles=tuple(replace(tile, key=keys[tile.key])
+                                               for tile in origin.grid.tiles))
+        clone = replace(origin, id='page-' + uuid4().hex, name=origin.name[:59] + ' copy',
+                        grid=grid, specs={keys[key]: deepcopy(spec) for key, spec in origin.specs.items()},
+                        focus=keys.get(origin.focus) if origin.focus else None,
+                        background=dict(origin.background), defaults=dict(origin.defaults))
+        index = self.book.pages.index(origin) + 1
+        pages = self.book.pages[:index] + (clone,) + self.book.pages[index:]
+        return self.stage(replace(self.book, pages=pages, active=clone.id))
 
     def set_motion(self, enabled):
         return self.stage(self.book.update(*(replace(p, grid=replace(p.grid, reduced_motion=enabled))
