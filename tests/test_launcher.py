@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-ADDON = Path(__file__).resolve().parents[1] / 'script.mosaic.layout'
+ADDON = Path(__file__).resolve().parents[1] / 'script.tessera.layout'
 sys.path.insert(0, str(ADDON))
 from resources.lib.presets import FACTORY
 from resources.lib.canvas import Book
@@ -18,9 +18,9 @@ from resources.lib.canvas import Book
 class LauncherTests(unittest.TestCase):
     def setUp(self):
         self.foreground = 10000
-        self.skin = 'skin.mosaic'
+        self.skin = 'skin.tessera'
         self.home = Mock()
-        self.props = {'Mosaic.ReturnKey': 'videos'}
+        self.props = {'Tessera.ReturnKey': 'videos'}
         self.home.getProperty.side_effect = lambda name: self.props.get(name, '')
         self.home.setProperty.side_effect = self.props.__setitem__
         self.home.clearProperty.side_effect = lambda name: self.props.pop(name, None)
@@ -42,12 +42,12 @@ class LauncherTests(unittest.TestCase):
         with patch.object(self.api, 'run_window', run), patch.object(sys, 'argv', ['default.py']+args):
             runpy.run_path(str(ADDON/'default.py'), run_name='__main__')
 
-    def test_deferred_auto_requires_both_home_and_mosaic_skin(self):
+    def test_deferred_auto_requires_both_home_and_tessera_skin(self):
         run = Mock()
-        for self.foreground, self.skin in [(10025, 'skin.mosaic'), (10000, 'skin.estuary')]:
+        for self.foreground, self.skin in [(10025, 'skin.tessera'), (10000, 'skin.estuary'), (10000, 'skin.mosaic')]:
             self.entry(run, ['auto'])
         run.assert_not_called()
-        self.assertNotIn('MosaicActive', self.props)
+        self.assertNotIn('TesseraActive', self.props)
 
     def test_manual_launch_restores_key_and_handoff_requires_expected_foreground(self):
         self.skin = 'skin.estuary'
@@ -55,14 +55,14 @@ class LauncherTests(unittest.TestCase):
         def dispatch(action, wait):
             self.assertTrue(wait)
             self.assertEqual(action, 'ActivateWindow(Settings)')
-            self.assertEqual(self.props['MosaicActive'], 'true')
-            self.assertEqual(self.props['Mosaic.ReturnKey'], 'settings')
+            self.assertEqual(self.props['TesseraActive'], 'true')
+            self.assertEqual(self.props['Tessera.ReturnKey'], 'settings')
         self.core.executebuiltin.side_effect = dispatch
         run = Mock(return_value='settings')
         self.entry(run, [])
         root, store, key, auto = run.call_args.args
         self.assertEqual((root, store.default, key, auto), (str(ADDON), FACTORY, 'videos', False))
-        self.assertNotIn('MosaicActive', self.props)
+        self.assertNotIn('TesseraActive', self.props)
         self.core.executebuiltin.assert_called_once()
         def switched(*args):
             self.foreground = 10025
@@ -71,7 +71,7 @@ class LauncherTests(unittest.TestCase):
         self.core.executebuiltin.assert_called_once()
 
     def test_remote_select_and_pointer_click_each_deliver_one_activation(self):
-        window = self.api.MosaicWindow()
+        window = self.api.TesseraWindow()
         window.events = deque()
         for code, hit in [(2, None), (7, 300), (100, 301), (92, None)]:
             if hit:
@@ -84,7 +84,7 @@ class LauncherTests(unittest.TestCase):
         window = Mock()
         store = Mock()
         store.load.return_value = Book.from_grid(FACTORY), ''
-        with patch.object(self.api, 'MosaicWindow', return_value=window):
+        with patch.object(self.api, 'TesseraWindow', return_value=window):
             self.assertIsNone(self.api.run_window(str(ADDON), store))
         window.close.assert_not_called()
 

@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-ADDON = Path(__file__).resolve().parents[1] / 'script.mosaic.layout'
+ADDON = Path(__file__).resolve().parents[1] / 'script.tessera.layout'
 sys.path.insert(0, str(ADDON))
 from resources.lib.canvas import MAX_PAGES, Book, Canvas, Page, instance_id
 from resources.lib.canvasstore import MAX_BYTES, VERSION, CanvasStore, decode, encode, reference

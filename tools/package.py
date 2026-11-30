@@ -7,7 +7,7 @@ from xml.etree.ElementTree import parse
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
-ADDONS = ("script.mosaic.layout", "skin.mosaic")
+ADDONS = ("script.tessera.layout", "skin.tessera")
 EXCLUDED = {"__pycache__", ".pytest_cache"}
 
 
@@ -41,8 +41,9 @@ def archive(addon_id, destination):
 
 
 def main():
-    destination = ROOT / "dist"
-    destination.mkdir(exist_ok=True)
+    version = parse(ROOT / "skin.tessera" / "addon.xml").getroot().attrib["version"]
+    destination = ROOT / "dist" / f"tessera-{version}"
+    destination.mkdir(parents=True, exist_ok=True)
     checksums = []
     for addon_id in ADDONS:
         output, digest = archive(addon_id, destination)

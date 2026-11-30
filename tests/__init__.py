@@ -1,1 +1,1 @@
-"""Mosaic source-only checks."""
+"""Tessera source-only checks."""

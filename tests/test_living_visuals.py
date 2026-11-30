@@ -53,7 +53,7 @@ class LivingVisuals(unittest.TestCase):
         self.view.progress = 41
         page = replace(self.page, defaults={'preset': 'poster', 'indicators': True})
         self.show(page)
-        for group, prefix in ((r.FACE, 'Mosaic.Face0.'), (r.FRONT, 'Mosaic.Front.')):
+        for group, prefix in ((r.FACE, 'Tessera.Face0.'), (r.FRONT, 'Tessera.Front.')):
             self.assertEqual(self.props[prefix+'Title'], 'Meridian[CR]Observatory')
             self.assertIn('2024', self.props[prefix+'Section'])
             self.assertEqual(self.props[prefix+'CropIcon'], self.view.art)
@@ -66,7 +66,7 @@ class LivingVisuals(unittest.TestCase):
         hit = self.scene.geometry[r.FIRST]
         self.show(page, editing=True)
         base, _ = r.child_ids(r.FRONT)
-        self.assertIn('EDIT', self.props['Mosaic.Front.Section'])
+        self.assertIn('EDIT', self.props['Tessera.Front.Section'])
         self.assertGreater(self.scene.geometry[base+8][0], self.scene.geometry[base+4][0])
         self.assertEqual(self.scene.geometry[r.FIRST], hit)
         self.show(page)
@@ -87,7 +87,7 @@ class LivingVisuals(unittest.TestCase):
         self.scene.info_panel('Meridian Observatory', 'Tonight\n[CR]')
         bg, title, detail = self.window.addControls.call_args.args[0]
         self.assertEqual((title.text, detail.text), ('Meridian Observatory', 'Tonight (CR)'))
-        fonts = ET.parse(ADDON.parent/'skin.mosaic/xml/Font.xml')
+        fonts = ET.parse(ADDON.parent/'skin.tessera/xml/Font.xml')
         for fontset in fonts.findall('fontset'):
             names = {n.text for n in fontset.findall('font/name')}
             self.assertTrue({title.args[1], detail.args[1]} <= names)
@@ -110,7 +110,7 @@ class LivingVisuals(unittest.TestCase):
 
     def test_page_ordinal_has_one_retained_marker_and_plain_scene_uses_solid_texture(self):
         self.show(replace(self.page, background={'scene': 'plain'}))
-        self.assertEqual(Path(self.props['Mosaic.Background']), MEDIA/'mosaic-rule.png')
+        self.assertEqual(Path(self.props['Tessera.Background']), MEDIA/'tessera-rule.png')
         self.scene.prop('PageNumber', 'Page 1 of 3')
         track, mark = self.window.addControls.call_args.args[0]
         self.assertEqual(mark.xy, track.xy)
@@ -131,27 +131,27 @@ class LivingVisuals(unittest.TestCase):
             appearance(style)
             self.show(replace(self.page, defaults=style))
             if preset == 'showcase':
-                self.assertEqual(self.props['Mosaic.Front.Photo'], self.view.fanart)
+                self.assertEqual(self.props['Tessera.Front.Photo'], self.view.fanart)
                 self.assertGreater(self.scene.geometry[base+7][1], 0)
             elif preset == 'typeset':
-                self.assertEqual(self.props['Mosaic.Front.Base'], '')
-                self.assertTrue(self.props['Mosaic.Front.Shade'])
+                self.assertEqual(self.props['Tessera.Front.Base'], '')
+                self.assertTrue(self.props['Tessera.Front.Shade'])
             else:
                 self.assertFalse(visible_title.visible)
-                self.assertEqual(self.props['Mosaic.Face0.FitPhoto'], self.view.art)
+                self.assertEqual(self.props['Tessera.Face0.FitPhoto'], self.view.art)
         # Missing/remote art must restore the label on the *same* idle slot.
         self.view = SimpleNamespace(**{**vars(self.view), 'art': 'image://https%3A%2F%2Fhost%2Fposter/'})
         self.show(replace(self.page, defaults={'preset': 'poster-only'}))
         self.assertTrue(visible_title.visible)
-        self.assertFalse(self.props['Mosaic.Face0.Photo'] or self.props['Mosaic.Face0.FitPhoto'])
-        self.assertEqual(self.props['Mosaic.Face0.Title'].replace('[CR]', ' '), self.view.title)
+        self.assertFalse(self.props['Tessera.Face0.Photo'] or self.props['Tessera.Face0.FitPhoto'])
+        self.assertEqual(self.props['Tessera.Face0.Title'].replace('[CR]', ' '), self.view.title)
 
     def test_secondary_covers_are_bounded_local_and_clear_on_resize_or_mask(self):
         page = replace(self.page, grid=GridState((Tile(self.key, 0, 0, 2, 1),)))
         uris = [self.view.art, '//server/poster', 'image://https%3a%2f%2fhost/',
                 'image://%2f@https%3a%2f%2fhost/', '/a.jpg', '/a.jpg', '/b.jpg']
         self.show(page, posters={self.key: uris})
-        for group, prefix in ((r.FRONT, 'Mosaic.Front.'), (r.FACE, 'Mosaic.Face0.')):
+        for group, prefix in ((r.FRONT, 'Tessera.Front.'), (r.FACE, 'Tessera.Face0.')):
             self.assertEqual([self.props[prefix+field] for field in ('Photo', 'FitPhoto', 'Icon')],
                              ['/a.jpg', '/b.jpg', self.view.art])
             base, extra = r.child_ids(group)
@@ -160,10 +160,10 @@ class LivingVisuals(unittest.TestCase):
                 self.assertLess(left[0]+left[2], right[0])
         uris[:] = ['https://host/']*8 + ['/past-bound.jpg']
         self.show(page, posters={self.key: uris})
-        self.assertFalse(self.props['Mosaic.Front.Photo'] or self.props['Mosaic.Front.FitPhoto'])
+        self.assertFalse(self.props['Tessera.Front.Photo'] or self.props['Tessera.Front.FitPhoto'])
         for other in (self.page, replace(page, defaults={'art': 'none'})):
             self.show(other, posters={self.key: ['/a.jpg', '/b.jpg']})
-            self.assertFalse(self.props['Mosaic.Face0.Photo'] or self.props['Mosaic.Face0.FitPhoto'])
+            self.assertFalse(self.props['Tessera.Face0.Photo'] or self.props['Tessera.Face0.FitPhoto'])
 
     def test_explicit_pack_invalidation_rechecks_one_uri_for_all_visible_layers(self):
         uri = 'resource://resource.images.local/gallery.jpg'
@@ -174,6 +174,6 @@ class LivingVisuals(unittest.TestCase):
             self.show(page)
             self.show(page)
             for key in ('Backdrop', 'Front.Photo', 'Face0.Photo'):
-                self.assertEqual(self.props['Mosaic.'+key], uri if enabled else '')
+                self.assertEqual(self.props['Tessera.'+key], uri if enabled else '')
             self.assertEqual(self.available.call_count, count)
         self.assertEqual(page.background['pack'], uri)

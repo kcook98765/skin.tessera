@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
-ADDON = Path(__file__).resolve().parents[1] / "script.mosaic.layout"
+ADDON = Path(__file__).resolve().parents[1] / "script.tessera.layout"
 sys.path.insert(0, str(ADDON))
 from resources.lib.layout import BY_KEY, DEFAULT_ORDER, Layout
 from resources.lib.storage import LayoutStore, MAX_BYTES
@@ -112,9 +112,33 @@ class ProfileTests(unittest.TestCase):
 
 
 class WindowContractTests(unittest.TestCase):
+    def test_clean_rebuild_reproduces_shipped_launcher_and_artwork(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest('Pillow is required to rebuild development artwork')
+        from tests import build_visuals
+
+        with TemporaryDirectory(dir=Path(__file__).parent) as tmp:
+            res = Path(tmp) / 'resources'
+            skin = res / 'skins' / 'Default'
+            with patch.multiple(build_visuals, RES=res, SKIN=skin, MEDIA=skin/'media'):
+                build_visuals.artwork()
+                build_visuals.style_artwork()
+                build_visuals.window_xml()
+            shipped = ADDON / 'resources'
+            self.assertEqual({p.relative_to(skin) for p in skin.rglob('*') if p.is_file()},
+                             {p.relative_to(build_visuals.SKIN) for p in build_visuals.SKIN.rglob('*') if p.is_file()})
+            for path in res.rglob('*.png'):
+                with self.subTest(asset=path.name), Image.open(path) as built, Image.open(shipped/path.relative_to(res)) as original:
+                    self.assertEqual((built.mode, built.size), (original.mode, original.size))
+                    self.assertTrue(built.tobytes() == original.tobytes())  # PNG compression may differ
+            xml = Path('skins/Default/1080i/TesseraHome.xml')
+            self.assertEqual((res/xml).read_bytes(), (shipped/xml).read_bytes())
+
     def test_shipped_controls_leave_spatial_focus_to_the_grid_controller(self):
         skin = ADDON / "resources" / "skins" / "Default"
-        window = ET.parse(skin / "1080i" / "MosaicHome.xml")
+        window = ET.parse(skin / "1080i" / "TesseraHome.xml")
         buttons = {int(c.get("id")): c for c in window.findall(".//control[@type='button']")}
         self.assertIn(int(window.findtext('defaultcontrol')), buttons)
         ids = [n.get('id') for n in window.findall('.//control[@id]')]
@@ -128,7 +152,7 @@ class WindowContractTests(unittest.TestCase):
         media = skin / "media"
         literal = {n.text for kind in ("texture", "texturefocus", "texturenofocus")
                    for n in window.iter(kind) if not n.text.startswith("$INFO[")}
-        for name in literal | {"mosaic-" + key + ".png" for key in BY_KEY}:
+        for name in literal | {"tessera-" + key + ".png" for key in BY_KEY}:
             self.assertTrue((media / name).is_file(), name)
 
 

@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-ADDON = Path(__file__).resolve().parents[1] / "script.mosaic.layout"
+ADDON = Path(__file__).resolve().parents[1] / "script.tessera.layout"
 sys.path.insert(0, str(ADDON))
 from resources.lib.grid import DEFAULT_STATE, Grid, GridState, Tile, focus
 from resources.lib.presets import FACTORY, MINIMAL

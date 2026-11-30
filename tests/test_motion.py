@@ -8,9 +8,9 @@ import unittest
 from unittest.mock import Mock, patch
 from xml.etree import ElementTree as ET
 
-ADDON = Path(__file__).resolve().parents[1] / 'script.mosaic.layout'
+ADDON = Path(__file__).resolve().parents[1] / 'script.tessera.layout'
 MEDIA = ADDON / 'resources/skins/Default/media'
-XML = MEDIA.parent / '1080i/MosaicHome.xml'
+XML = MEDIA.parent / '1080i/TesseraHome.xml'
 sys.path.insert(0, str(ADDON))
 from resources.lib import adding, editor, renderer as r
 from resources.lib.canvas import Book, Page, instance_id
@@ -111,13 +111,13 @@ class MotionTests(unittest.TestCase):
         self.services.describe.return_value = SimpleNamespace(title='Interlude', section='', detail='', art='')
         ui = self.start()
         self.remote('right')
-        self.assertEqual((ui.key, self.window.props['Mosaic.PageNumber']), ('games', 'Page 2 of 4'))
+        self.assertEqual((ui.key, self.window.props['Tessera.PageNumber']), ('games', 'Page 2 of 4'))
         self.assertEqual(self.window.controls[r.FRONT].xy, (r.X+1920, r.Y+3*r.DY))
         ui.scene.frame(r.PAGE_TRAVEL/2)
         self.assertEqual(self.window.controls[r.FRONT].xy[0], r.X+960)
         self.remote('up', 'right')
         self.assertEqual((self.window.focus, ui.grid.page.id), (r.PROXY, ids[1]))
-        self.assertEqual(self.window.props['Mosaic.Face0.Title'], 'Interlude')
+        self.assertEqual(self.window.props['Tessera.Face0.Title'], 'Interlude')
         self.remote('right', 'right')
         self.assertEqual((self.window.focus, ui.grid.page.id), (r.PROXY, ids[2]))
         self.remote('left', 'left')
@@ -165,7 +165,7 @@ class MotionTests(unittest.TestCase):
         self.services.input.return_value = 'Screening room'
         self.toolbar(r.CANVAS_MENU, 'Add page', 'Empty page')
         new = ui.grid.page.id
-        self.assertEqual(self.window.props['Mosaic.PageName'], 'Screening room')
+        self.assertEqual(self.window.props['Tessera.PageName'], 'Screening room')
         self.assertEqual(self.window.focus, r.PROXY)
         self.assertFalse(self.store.path.exists())
         self.remote('select')
@@ -175,12 +175,12 @@ class MotionTests(unittest.TestCase):
         self.toolbar(r.CANVAS_MENU, 'Reorder page', '1. Home')
         self.remote('select')
         self.assertEqual(self.store.load()[0].pages[0].id, new)
-        self.assertEqual(self.window.props['Mosaic.PageNumber'], 'Page 1 of 2')
+        self.assertEqual(self.window.props['Tessera.PageNumber'], 'Page 1 of 2')
         self.toolbar(r.CANVAS_MENU, 'Wrap pages: Off')
         self.remote('select', 'left')
         self.assertEqual(ui.grid.page.id, 'home')
         self.toolbar(r.CANVAS_MENU, 'Remove page')
-        self.assertEqual(self.window.props['Mosaic.PageName'], 'Film club')
+        self.assertEqual(self.window.props['Tessera.PageName'], 'Film club')
         self.remote('back')
         self.assertEqual(ui.grid.page.id, 'home')
         self.toolbar(r.CANVAS_MENU, 'Remove page')
@@ -201,10 +201,10 @@ class MotionTests(unittest.TestCase):
         for title in ('Cinema', 'Minimalist', 'Music', 'Science fiction', 'Classic'):
             self.toolbar(r.CANVAS_MENU, 'Page theme', title)
             self.assertTrue(ui.grid.pending)
-            self.assertEqual(self.window.props['Mosaic.Mode'], 'PREVIEW')
+            self.assertEqual(self.window.props['Tessera.Mode'], 'PREVIEW')
             self.assertEqual(ui.grid.page.background, {**origin.background, 'scene': title.lower().replace(' ', '-')})
-            self.assertEqual(self.window.props['Mosaic.Front.Icon'], '')
-            self.assertTrue(self.window.props['Mosaic.Front.Rim'].endswith('outline-ice.png'))
+            self.assertEqual(self.window.props['Tessera.Front.Icon'], '')
+            self.assertTrue(self.window.props['Tessera.Front.Rim'].endswith('outline-ice.png'))
             self.assertEqual(self.store.path.read_bytes(), before)
             self.remote('back')
             self.assertEqual(ui.grid.page, origin)
@@ -233,15 +233,15 @@ class MotionTests(unittest.TestCase):
         self.clock.return_value = 0.13
         self.remote('left')
         ui.tick(0.27)  # neither intermediate A nor B was loaded
-        self.assertFalse(props.get('Mosaic.FocusArt'))
+        self.assertFalse(props.get('Tessera.FocusArt'))
         ui.tick(0.30)
-        self.assertEqual(props['Mosaic.FocusArt'], '/media/A.jpg')
+        self.assertEqual(props['Tessera.FocusArt'], '/media/A.jpg')
         self.clock.return_value = 0.4
         self.remote('right', 'right')  # no fanart for the music shortcut
         ui.tick(0.54)
-        self.assertEqual(props['Mosaic.FocusArt'], '/media/A.jpg')
+        self.assertEqual(props['Tessera.FocusArt'], '/media/A.jpg')
         ui.tick(0.57)
-        self.assertEqual((props['Mosaic.FocusArt'], props['Mosaic.Backdrop']), ('', uri))
+        self.assertEqual((props['Tessera.FocusArt'], props['Tessera.Backdrop']), ('', uri))
         self.services.available.assert_called_once_with(uri)
         self.assertEqual(self.services.describe.call_count, 2)
 
@@ -256,24 +256,24 @@ class MotionTests(unittest.TestCase):
         self.remote('select')
         self.toolbar(r.TILE_MENU, 'Add content tile', 'Movie', 'A film (2024)', '1. Home', 'Use page default')
         key = ui.key
-        self.assertEqual(self.window.props['Mosaic.Front.Icon'], 'image://cover')
+        self.assertEqual(self.window.props['Tessera.Front.Icon'], 'image://cover')
         self.remote('select')
         first = self.store.path.read_bytes()
         self.toolbar(r.TILE_MENU, 'Change appearance', 'A film', 'Artwork mode', 'fanart')
-        self.assertEqual(self.window.props['Mosaic.Front.Photo'], 'image://fanart')
+        self.assertEqual(self.window.props['Tessera.Front.Photo'], 'image://fanart')
         self.remote('back')
-        self.assertEqual(self.window.props['Mosaic.Front.Photo'], '')
+        self.assertEqual(self.window.props['Tessera.Front.Photo'], '')
         self.assertEqual(self.store.path.read_bytes(), first)
         self.toolbar(r.TILE_MENU, 'Change appearance', 'A film', 'Resource image')
         self.remote('select')
-        self.assertEqual(self.window.props['Mosaic.Front.Photo'], uri)
+        self.assertEqual(self.window.props['Tessera.Front.Photo'], uri)
         self.toolbar(r.CANVAS_MENU, 'Page background', 'Resource image')
-        self.assertEqual(self.window.props['Mosaic.Backdrop'], uri)
+        self.assertEqual(self.window.props['Tessera.Backdrop'], uri)
         self.remote('back')
-        self.assertEqual(self.window.props['Mosaic.Backdrop'], '')
+        self.assertEqual(self.window.props['Tessera.Backdrop'], '')
         self.toolbar(r.CANVAS_MENU, 'Default tile appearance', 'Show metadata', 'Hide')
         self.remote('select')
-        self.assertEqual(self.window.props['Mosaic.Front.Preview'], '')
+        self.assertEqual(self.window.props['Tessera.Front.Preview'], '')
         self.toolbar(r.TILE_MENU, 'Change action', 'A film', 'resume')
         self.remote('select', 'back', 'select')
         self.services.open_item.assert_called_once_with(ref, 'resume')
@@ -298,7 +298,7 @@ class MotionTests(unittest.TestCase):
             self.clock.return_value = t
             ui.tick(t)
         self.assertEqual(self.services.describe.call_count, 4)
-        self.assertEqual(self.window.props['Mosaic.Face0.Title'], 'clock 30')
+        self.assertEqual(self.window.props['Tessera.Face0.Title'], 'clock 30')
         self.remote('back')
         self.assertEqual(ui.grid.page.id, 'home')
         self.services.describe.reset_mock()
@@ -306,7 +306,7 @@ class MotionTests(unittest.TestCase):
             self.clock.return_value = t
             ui.tick(t)
         self.services.describe.assert_called_once_with({'kind': 'library-stats'})
-        self.assertEqual(self.window.props['Mosaic.Front.Title'], 'library-stats 90')
+        self.assertEqual(self.window.props['Tessera.Front.Title'], 'library-stats 90')
 
     def test_living_tile_selects_exact_displayed_card_and_refreshes_only_away(self):
         key = instance_id()
@@ -322,7 +322,7 @@ class MotionTests(unittest.TestCase):
             title=card.title, section='', detail='', art='')
         self.services.open_living.return_value = None
         self.start(key=key)
-        self.assertEqual(self.window.props['Mosaic.Front.Title'], a.title)
+        self.assertEqual(self.window.props['Tessera.Front.Title'], a.title)
         self.clock.return_value = 16
         self.ui.tick(16)
         self.remote('select')
@@ -331,7 +331,7 @@ class MotionTests(unittest.TestCase):
         self.remote('right')
         self.assertEqual(self.services.living_cards.call_count, 2)
         self.remote('left', 'select')
-        self.assertEqual(self.window.props['Mosaic.Front.Title'], b.title)
+        self.assertEqual(self.window.props['Tessera.Front.Title'], b.title)
         self.services.open_living.assert_called_with(key, b, 'play')
 
     def test_unavailable_pack_falls_back_without_persisting_or_probing_each_draw(self):
@@ -346,14 +346,14 @@ class MotionTests(unittest.TestCase):
         self.services.available.return_value = False
         ui = self.start()
         saved = self.store.path.read_bytes()
-        self.assertTrue(self.window.props['Mosaic.Background'].endswith('mosaic-back-teal.png'))
-        self.assertEqual(self.window.props['Mosaic.Backdrop'], '')
-        self.assertEqual(self.window.props['Mosaic.Front.Photo'], 'image://wide')
+        self.assertTrue(self.window.props['Tessera.Background'].endswith('tessera-back-teal.png'))
+        self.assertEqual(self.window.props['Tessera.Backdrop'], '')
+        self.assertEqual(self.window.props['Tessera.Front.Photo'], 'image://wide')
         self.toolbar(r.EDIT)
         for mode, art in [('clearlogo', 'image://logo'), ('native', 'image://cover')]:
             self.toolbar(r.TILE_MENU, 'Change appearance', 'One', 'Artwork mode', mode)
-            self.assertEqual(self.window.props['Mosaic.Front.Icon'], art)
-            self.assertEqual(self.window.props['Mosaic.Front.Photo'], '')
+            self.assertEqual(self.window.props['Tessera.Front.Icon'], art)
+            self.assertEqual(self.window.props['Tessera.Front.Photo'], '')
             self.remote('back')
         self.assertEqual(self.store.path.read_bytes(), saved)
         self.assertEqual(ui.grid.page.background['pack'], uri)
@@ -364,10 +364,10 @@ class MotionTests(unittest.TestCase):
         self.start(GridState(()))
         self.remote('select')
         self.toolbar(r.TILE_MENU, 'Add content tile', 'Spacer', '1. Home', 'Use page default')
-        self.assertEqual(self.window.props['Mosaic.Front.Title'], 'Spacer')
+        self.assertEqual(self.window.props['Tessera.Front.Title'], 'Spacer')
         self.remote('select', 'back')
         self.assertEqual(self.window.focus, r.PROXY)
-        self.assertEqual(self.window.props['Mosaic.Face0.Base'], '')
+        self.assertEqual(self.window.props['Tessera.Face0.Base'], '')
         self.services.choices.assert_not_called()
 
     def test_two_swaps_rebase_and_cancel_in_flight(self):
@@ -383,7 +383,7 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(sc.rendered['movies'], (round(r.X+r.DX/2), r.Y))
         self.assertEqual(self.window.controls[r.FRONT].xy, sc.rendered['movies'])
         self.assertEqual(self.window.focus, r.FIRST)
-        self.assertEqual(self.window.props['Mosaic.Pending'], '1')
+        self.assertEqual(self.window.props['Tessera.Pending'], '1')
         self.clock.return_value = r.TRAVEL
         sc.frame(self.clock.return_value)
         self.assertEqual(sc.rendered['tvshows'], (r.X, r.Y))
@@ -391,7 +391,7 @@ class MotionTests(unittest.TestCase):
         sc.frame(1.0)
         self.assertEqual(sc.flights, {})
         self.assertEqual(sc.rendered, {t.key: r.rect(t)[:2] for t in DEFAULT_STATE.tiles})
-        self.assertEqual(self.window.props['Mosaic.Pending'], '')
+        self.assertEqual(self.window.props['Tessera.Pending'], '')
         self.assertFalse(self.store.path.exists())
 
     def test_v1_reopens_on_exact_rectangles_without_an_implicit_save(self):
@@ -401,7 +401,7 @@ class MotionTests(unittest.TestCase):
         before = legacy.path.read_bytes()
         ui = self.start(key='continue-watching')  # absent from every v1 document
         self.assertEqual(ui.key, order[0])
-        self.assertEqual(self.window.props['Mosaic.Front.Title'], BY_KEY[order[0]].label)
+        self.assertEqual(self.window.props['Tessera.Front.Title'], BY_KEY[order[0]].label)
         for i, key in enumerate(order):
             hit = self.window.controls[r.FIRST+ui.scene.slots[key]]
             self.assertEqual((hit.xy, hit.w, hit.h), ((r.X+i%4*r.DX, r.Y+i//4*r.DY), r.W, r.H))
@@ -411,7 +411,7 @@ class MotionTests(unittest.TestCase):
     def test_mixed_drag_blocks_at_edge_without_changing_focus(self):
         ui = self.start()
         self.remote('up', 'select', 'select', 'left')
-        self.assertIn('Blocked:', self.window.props['Mosaic.Hint'])
+        self.assertIn('Blocked:', self.window.props['Tessera.Hint'])
         self.assertEqual(ui.grid.preview, FACTORY)
         self.assertEqual(ui.grid.held, 'movies')
         self.assertEqual(self.window.focus, r.FIRST)
@@ -426,7 +426,7 @@ class MotionTests(unittest.TestCase):
             self.services.choose.side_effect = [0, 1]  # Movies, 2×1 (TV shows obstructs)
             self.remote('up', 'select')
             self.assertTrue(ui.grid.pending)
-            self.assertIn('Moves TV shows', self.window.props['Mosaic.Hint'])
+            self.assertIn('Moves TV shows', self.window.props['Tessera.Hint'])
             ui.scene.frame(1.0)
             self.assertEqual(self.window.controls[r.FRONT].w, r.W+r.DX)
             self.assertEqual(self.window.controls[r.FACE+1].xy, (r.X, r.Y+3*r.DY))
@@ -457,14 +457,14 @@ class MotionTests(unittest.TestCase):
         self.remote('left', 'select', 'select')  # Canvas → Page preset → Minimal
         self.assertEqual(self.store.load()[0].page.grid, MINIMAL)
         self.remote('up', 'right', 'right', 'select')  # Presets again
-        self.assertEqual(self.services.choose.call_args.args[1], ['Mosaic', 'Traditional', 'Minimal'])
+        self.assertEqual(self.services.choose.call_args.args[1], ['Tessera', 'Traditional', 'Minimal'])
 
     def test_widgets_retain_metadata_and_only_refresh_on_transitions(self):
         card = Media('movie', 1, 'A film', 'image://poster', '2024', '', 90)
         self.services.items.side_effect = lambda k: (card,) if k == 'recently-added' else ()
         ui = self.start(key='recently-added')
-        self.assertEqual(self.window.props['Mosaic.Front.Preview'], 'A film · 2024')
-        self.assertEqual(self.window.props['Mosaic.Front.Icon'], 'image://poster')
+        self.assertEqual(self.window.props['Tessera.Front.Preview'], 'A film · 2024')
+        self.assertEqual(self.window.props['Tessera.Front.Icon'], 'image://poster')
         self.assertEqual(self.services.items.call_count, 2)
         self.remote('right', 'left')
         self.assertEqual(self.services.items.call_count, 2)
@@ -494,7 +494,7 @@ class MotionTests(unittest.TestCase):
             self.remote('select')
         self.assertEqual(ui.grid.committed, DEFAULT_STATE)
         self.assertTrue(ui.grid.pending)
-        self.assertIn('retry', self.window.props['Mosaic.Hint'])
+        self.assertIn('retry', self.window.props['Tessera.Hint'])
         candidate = ui.grid.preview
         self.remote('select')
         self.assertEqual(self.store.load()[0].page.grid, candidate)

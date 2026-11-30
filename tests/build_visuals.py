@@ -10,7 +10,7 @@ from xml.etree import ElementTree as ET
 
 from PIL import Image, ImageDraw
 
-RES = Path(__file__).resolve().parents[1] / "script.mosaic.layout" / "resources"
+RES = Path(__file__).resolve().parents[1] / "script.tessera.layout" / "resources"
 sys.path.insert(0, str(RES.parent))
 from resources.lib.renderer import (CANVAS_MENU, EDIT, FACE, FIRST, FRONT, H, KEYS, PROXY,
                                     REDUCE, RESIZE, SLOTS, TILE_MENU, UNDO, W, X, Y, child_ids)
@@ -111,7 +111,7 @@ def icons():
                 circle(4, y-2, 8, y+2, fill=True); line(14, y, 43, y)
         else:
             raise ValueError('Missing glyph for ' + key)
-        im.resize((64, 64), Image.Resampling.LANCZOS).save(MEDIA / ("mosaic-" + key + ".png"))
+        im.resize((64, 64), Image.Resampling.LANCZOS).save(MEDIA / ("tessera-" + key + ".png"))
 
 
 def artwork():
@@ -121,25 +121,25 @@ def artwork():
         for x in range(back.width):
             t = max(0, 1 - ((x/230)**2 + (y/148)**2)**0.5)
             back.putpixel((x, y), (int(15+13*t), int(23+23*t), int(34+21*t)))
-    back.save(MEDIA / "mosaic-back.png")
-    Image.new("RGBA", (2, 2), "#485964").save(MEDIA / "mosaic-rule.png")
-    rounded("mosaic-card.png", "#22313e", "#42525f", 2)
+    back.save(MEDIA / "tessera-back.png")
+    Image.new("RGBA", (2, 2), "#485964").save(MEDIA / "tessera-rule.png")
+    rounded("tessera-card.png", "#22313e", "#42525f", 2)
     for theme, rgb in [('plum', (88, 51, 83)), ('teal', (29, 80, 78)),
                        ('amber', (92, 65, 37)), ('slate', (62, 69, 83))]:
-        rounded('mosaic-card-'+theme+'.png', rgb, tuple(c+32 for c in rgb), 2)
+        rounded('tessera-card-'+theme+'.png', rgb, tuple(c+32 for c in rgb), 2)
         gradient = Image.new('RGB', back.size)
         for y in range(back.height):
             for x in range(back.width):
                 t = max(0, 1-((x/230)**2+(y/148)**2)**0.5)
                 gradient.putpixel((x, y), tuple(round(c*(0.38+0.42*t)) for c in rgb))
-        gradient.save(MEDIA / ('mosaic-back-'+theme+'.png'))
-    rounded('mosaic-outline.png', None, '#9decd9', 5)
-    Image.new('RGBA', (2, 2), (10, 17, 26, 166)).save(MEDIA / 'mosaic-shade.png')
-    rounded("mosaic-focus.png", "#334e56", "#9decd9", 5)
-    rounded("mosaic-carry.png", None, "#ffc486", 7)
+        gradient.save(MEDIA / ('tessera-back-'+theme+'.png'))
+    rounded('tessera-outline.png', None, '#9decd9', 5)
+    Image.new('RGBA', (2, 2), (10, 17, 26, 166)).save(MEDIA / 'tessera-shade.png')
+    rounded("tessera-focus.png", "#334e56", "#9decd9", 5)
+    rounded("tessera-carry.png", None, "#ffc486", 7)
     logo = Image.new("RGBA", (108, 108))
     mark(logo, 0, 0, 108)
-    logo.save(MEDIA / "mosaic-mark.png")
+    logo.save(MEDIA / "tessera-mark.png")
     icon = Image.new("RGB", (512, 512), "#17232e")
     mark(icon, 98, 98, 315)
     icon_path = RES / 'icon.png'
@@ -173,12 +173,12 @@ def style_artwork():
                 else:
                     detail = max(0, 1-abs(u-v*0.22-0.76)*14)
                 pixels[x, y] = tuple(round(8+c*(0.16 + 0.50*glow + 0.15*detail)) for c in rgb)
-        back.save(MEDIA / ('mosaic-scene-'+scene+'.png'))
+        back.save(MEDIA / ('tessera-scene-'+scene+'.png'))
     for name, ink in ACCENTS.items():
-        Image.new('RGB', (2, 2), ink).save(MEDIA / ('mosaic-ink-'+name+'.png'))
+        Image.new('RGB', (2, 2), ink).save(MEDIA / ('tessera-ink-'+name+'.png'))
         if name != 'mint':
-            rounded('mosaic-outline-'+name+'.png', None, ink, 5)
-    Image.new('RGBA', (2, 2), (10, 17, 26, 100)).save(MEDIA / 'mosaic-shade-soft.png')
+            rounded('tessera-outline-'+name+'.png', None, ink, 5)
+    Image.new('RGBA', (2, 2), (10, 17, 26, 100)).save(MEDIA / 'tessera-shade-soft.png')
 
 
 def tag(parent, name, value, **attrs):
@@ -213,8 +213,8 @@ def button(parent, id_, x, y, w, h, title, font, hit_only=False):
     node = control(parent, "button", x, y, w, h, id_)
     texture_attrs = {"colordiffuse": "00FFFFFF"} if hit_only else {"border": "22"}
     color = "00FFFFFF" if hit_only else PALE
-    tag(node, "texturefocus", "mosaic-focus.png", **texture_attrs)
-    tag(node, "texturenofocus", "mosaic-card.png", **texture_attrs)
+    tag(node, "texturefocus", "tessera-focus.png", **texture_attrs)
+    tag(node, "texturenofocus", "tessera-card.png", **texture_attrs)
     for name, val in [("label", title), ("font", font), ("textcolor", color),
                       ("focusedcolor", color), ("shadowcolor", "00000000"), ("pulseonselect", "false")]:
         tag(node, name, val)
@@ -222,7 +222,7 @@ def button(parent, id_, x, y, w, h, title, font, hit_only=False):
 
 
 def info(name):
-    return "$INFO[Window.Property(Mosaic.{})]".format(name)
+    return "$INFO[Window.Property(Tessera.{})]".format(name)
 
 
 def face(controls, group_id, x, y, index=None):
@@ -231,8 +231,8 @@ def face(controls, group_id, x, y, index=None):
     front = index is None
     group = control(controls, "group", x, y, W, H, group_id)
     prop = "Front." if front else "Face{}.".format(index)
-    condition = ("!String.IsEmpty(Window.Property(Mosaic.Front))" if front else
-                 "!String.IsEmpty(Window.Property(Mosaic.Face{0}.Present)) + !String.IsEqual(Window.Property(Mosaic.Front),{0})".format(index))
+    condition = ("!String.IsEmpty(Window.Property(Tessera.Front))" if front else
+                 "!String.IsEmpty(Window.Property(Tessera.Face{0}.Present)) + !String.IsEqual(Window.Property(Tessera.Front),{0})".format(index))
     tag(group, "visible", condition)
     base, extra = child_ids(group_id)
     image(group, 0, 0, W, H, info(prop+'Base'), '22', base)
@@ -248,13 +248,13 @@ def face(controls, group_id, x, y, index=None):
     label(group, 28, 12, W-125, 32, info(prop + "Section"), "font20_title", MUTED, base+1)
     label(group, 28, H-78, W-56, 52, info(prop + "Title"), "font36_title", PALE, base+3)
     label(group, 28, H-55, W-56, 40, info(prop + "Preview"), "font12", MUTED, base+5)
-    track = image(group, 28, H-20, W-56, 6, 'mosaic-rule.png', id_=extra+3)
-    tag(track, 'visible', f'!String.IsEmpty(Window.Property(Mosaic.{prop}Track))')
+    track = image(group, 28, H-20, W-56, 6, 'tessera-rule.png', id_=extra+3)
+    tag(track, 'visible', f'!String.IsEmpty(Window.Property(Tessera.{prop}Track))')
     image(group, 28, H-20, 1, 6, info(prop+'Meter'), id_=extra+4)
     if front:
         image(group, 0, 0, W, H, info(prop+'Rim'), '22', base+8)
-        rim = image(group, 0, 0, W, H, "mosaic-carry.png", "22", base+4)
-        tag(rim, "visible", "!String.IsEmpty(Window.Property(Mosaic.Pending))")
+        rim = image(group, 0, 0, W, H, "tessera-carry.png", "22", base+4)
+        tag(rim, "visible", "!String.IsEmpty(Window.Property(Tessera.Pending))")
 
 
 def window_tree():
@@ -271,14 +271,14 @@ def window_tree():
     still.find('texture').set('background', 'true')
     tag(still, 'fadetime', 0)
     shade = image(controls, 0, 0, 1920, 1080, info('BackdropShade'))
-    tag(shade, 'visible', ' | '.join(f'!String.IsEmpty(Window.Property(Mosaic.{key}))'
+    tag(shade, 'visible', ' | '.join(f'!String.IsEmpty(Window.Property(Tessera.{key}))'
                                      for key in ('Backdrop', 'FocusArt', 'FocusStill')))
-    image(controls, 96, 51, 40, 40, "mosaic-mark.png")
-    label(controls, 153, 44, 190, 54, "MOSAIC", "font25_title", MINT)
+    image(controls, 96, 51, 40, 40, "tessera-mark.png")
+    label(controls, 153, 44, 190, 54, "TESSERA", "font25_title", MINT)
     label(controls, 350, 17, 815, 100, info('PageName'), 'font60', PALE)
     label(controls, 1180, 32, 240, 70, info('PageNumber'), 'font25_title', MINT)
     proxy = button(controls, PROXY, 1440, 37, 384, 62, 'Page navigation', 'font25_title')
-    tag(proxy, 'visible', '!String.IsEmpty(Window.Property(Mosaic.Proxy))')
+    tag(proxy, 'visible', '!String.IsEmpty(Window.Property(Tessera.Proxy))')
     tag(proxy, 'align', 'center')
     x = X
     for id_, text, width in [(EDIT, info('EditLabel'), 242), (RESIZE, 'Resize', 210),
@@ -288,7 +288,7 @@ def window_tree():
         tag(tool, 'align', 'center')
         tag(tool, 'aligny', 'center')
         if id_ not in (EDIT, REDUCE):
-            tag(tool, 'visible', '!String.IsEmpty(Window.Property(Mosaic.Editing))')
+            tag(tool, 'visible', '!String.IsEmpty(Window.Property(Tessera.Editing))')
         x += width + 14
 
     for i in range(SLOTS):
@@ -297,21 +297,21 @@ def window_tree():
     for i in range(SLOTS):
         prop = f'Face{i}.'
         card = button(controls, FIRST+i, X, Y, W, H, info(prop+'Title'), 'font36_title', hit_only=True)
-        tag(card, 'visible', f'!String.IsEmpty(Window.Property(Mosaic.{prop}Present))')
+        tag(card, 'visible', f'!String.IsEmpty(Window.Property(Tessera.{prop}Present))')
     # Kodi handles the native action first. Park its focus so the rectangle
     # engine alone resolves an arrow, including illegal one-cell moves.
     for node in controls.findall("control[@type='button']"):
         for direction in ('left', 'right', 'up', 'down'):
             tag(node, 'on'+direction, node.get('id'))
 
-    image(controls, 96, 934, 1728, 2, "mosaic-rule.png")
+    image(controls, 96, 934, 1728, 2, "tessera-rule.png")
     label(controls, 96, 951, 370, 70, info("Mode"), "font20_title", MINT)
     label(controls, 478, 951, 1346, 70, info("Hint"), "font12", PALE)
     return ET.ElementTree(window)
 
 
 def window_xml():
-    xml = SKIN / "1080i" / "MosaicHome.xml"
+    xml = SKIN / "1080i" / "TesseraHome.xml"
     xml.parent.mkdir(parents=True, exist_ok=True)
     window = window_tree()
     ET.indent(window, "    ")

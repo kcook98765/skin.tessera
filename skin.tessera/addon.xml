@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<addon id="skin.tessera" version="0.6.0" name="Tessera" provider-name="Tessera contributors">
+    <requires>
+        <import addon="xbmc.gui" version="5.17.0"/>
+        <import addon="script.tessera.layout" version="0.6.0"/>
+    </requires>
+    <extension point="xbmc.gui.skin" debugging="false">
+        <res width="1920" height="1080" aspect="16:9" default="true" folder="xml"/>
+    </extension>
+    <extension point="xbmc.addon.metadata">
+        <summary lang="en_GB">An interactive tile home for Kodi</summary>
+        <description lang="en_GB">Arrange and customize your Kodi home with a directional remote.</description>
+        <platform>all</platform>
+        <license>GPL-2.0-only for code; CC BY-SA 4.0 for inherited Estuary artwork</license>
+        <assets>
+            <icon>resources/icon.png</icon>
+        </assets>
+    </extension>
+</addon>

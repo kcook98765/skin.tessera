@@ -1,27 +1,33 @@
-# Mosaic for Kodi
+# Tessera for Kodi
 
-Mosaic is a television home screen you can arrange using a directional remote. Put shortcuts, local media, people, widgets and decorative tiles on your own pages. Open **Edit Home** to pick up a tile and move it on the same page or carry it to the next. Mosaic uses Kodi's library, native dialogs and standard windows.
+Tessera is a television home screen you can arrange using a directional remote. Put shortcuts, local media, people, widgets and decorative tiles on your own pages. Open **Edit Home** to pick up a tile and move it on the same page or carry it to the next. Tessera uses Kodi's library, native dialogs and standard windows.
 
-In Kodi's library, use **Add to Mosaic** from a supported item's context menu. Choose a page, accept its default style or choose a preset, and confirm. In a movie's information dialog, highlight a cast member and press Down for **Add actor**. Actors, sets, genres and shows can also generate an editable page of local titles.
+In Kodi's library, use **Add to Tessera** from a supported item's context menu. Choose a page, accept its default style or choose a preset, and confirm. In a movie's information dialog, highlight a cast member and press Down for **Add actor**. Actors, sets, genres and shows can also generate an editable page of local titles.
 
 ## Install on Kodi 21.3 Omega
 
-1. Copy the two ZIPs from `dist/` to a location Kodi can browse. The files and their SHA-256 checksums are listed in `dist/SHA256SUMS`.
-2. In Kodi, open **Add-ons → Install from zip file**. Install `script.mosaic.layout` first and `skin.mosaic` second. Review Kodi's normal local ZIP confirmation if it appears.
-3. Open **Settings → Interface → Skin**, select **Mosaic**, and choose **Yes** to keep it.
-4. Return to Home to open Mosaic. The underlying Home also has **Open Mosaic** and **Settings** buttons.
+1. [Build the 0.6.0 ZIPs](#build-locally), then copy both ZIPs from `dist/tessera-0.6.0/` to a location Kodi can browse. Their SHA-256 checksums are in the same folder.
+2. In Kodi, open **Add-ons → Install from zip file**. Install `script.tessera.layout-0.6.0.zip` first and `skin.tessera-0.6.0.zip` second. Review Kodi's normal local ZIP confirmation if it appears.
+3. Open **Settings → Interface → Skin**, select **Tessera**, and choose **Yes** to keep it.
+4. Return to Home to open Tessera. The underlying Home also has **Open Tessera** and **Settings** buttons.
 
-You can return to Estuary from **Settings → Interface → Skin**. Mosaic's saved layout remains in the active Kodi profile.
+You can return to Estuary from **Settings → Interface → Skin**. Tessera's saved layout remains in the active Kodi profile.
+
+### If Mosaic 0.5.2 is also installed
+
+Tessera has new add-on IDs and its own canvas. Switching skins does not copy or modify your Mosaic canvas. With both companions enabled, **Add to Mosaic** can still appear and writes to Mosaic, even in the Tessera skin. Tessera hides its library actions in that state.
+
+To use **Add to Tessera**, select the Tessera skin, then disable **Mosaic Home** (`script.mosaic.layout`) under **My add-ons → Program add-ons**. If Kodi reports that the old skin depends on it, disable the inactive Mosaic skin first. Keep the Mosaic profile data. To switch back, re-enable the old companion and skin and select Mosaic again.
 
 ## Directional remote guide
 
 | Task | Controls |
 | --- | --- |
 | Open a tile | Use the directional buttons to focus it and press Select. |
-| Change pages | Press Left or Right past the last focusable tile in that direction. Each page remembers your last tile; on a first visit Mosaic picks a tile near the arrival edge. |
+| Change pages | Press Left or Right past the last focusable tile in that direction. Each page remembers your last tile; on a first visit Tessera picks a tile near the arrival edge. |
 | Enter editing | From the top row, press Up to **Edit Home**, then Select. |
 | Pick up and move | Focus a tile and press Select. Move one cell at a time with the arrows. The carried tile stays highlighted. |
-| Carry a tile to another page | Move it to the left or right edge and press outward. Mosaic previews the transfer if the destination edge has room for the full tile. Back returns the tile to its original page and position. |
+| Carry a tile to another page | Move it to the left or right edge and press outward. Tessera previews the transfer if the destination edge has room for the full tile. Back returns the tile to its original page and position. |
 | Save or cancel | Select places the tile. Back discards the current preview. Back again leaves Edit Home. |
 | Resize a tile | In editing mode, press Up from the top row and choose **Resize**. Select the tile and footprint, review the preview, then press Select to save or Back to cancel. |
 | Manage pages | Choose **Canvas → Add page** to start empty, use a template, generate from media, or duplicate an existing page. The Canvas menu also handles naming, order, backgrounds and wrapping. Review the preview before saving. |
@@ -34,9 +40,9 @@ You can return to Estuary from **Settings → Interface → Skin**. Mosaic's sav
 
 A blocked fit leaves the preview in its last valid position. Large tiles can swap with one neighbor if both rectangles fit. Each page has its own 4 × 4 grid. A page containing only decorative tiles can still be reached and edited.
 
-For optional photography or artwork, open **Add-ons → Install from repository → Kodi Add-on repository → Image collections** and install a pack such as **Skin Backgrounds – Titanium**. In Mosaic's tile or page appearance menu, choose **Resource image**, select an image from the installed pack and confirm the preview.
+For optional photography or artwork, open **Add-ons → Install from repository → Kodi Add-on repository → Image collections** and install a pack such as **Skin Backgrounds – Titanium**. In Tessera's tile or page appearance menu, choose **Resource image**, select an image from the installed pack and confirm the preview.
 
-See the [0.5 living-media guide](docs/LIVING-DESIGN.md) and [qualification and Media Review](docs/LIVING-REPORT.md). The [0.4 contextual milestone](docs/CONTEXTUAL-REPORT.md) and [0.3 baseline](docs/CANVAS-REPORT.md) remain available.
+Historical Mosaic material: [0.5 living-media guide](docs/LIVING-DESIGN.md), [0.5 qualification and Media Review](docs/LIVING-REPORT.md), [0.4 contextual milestone](docs/CONTEXTUAL-REPORT.md) and [0.3 baseline](docs/CANVAS-REPORT.md).
 
 ## Build locally
 
@@ -45,9 +51,9 @@ Use Python 3.11 or newer for the ZIP builder. Run from this repository:
 ```sh
 python3 -B -m unittest discover -s tests
 python3 tools/package.py
-(cd dist && sha256sum -c SHA256SUMS)
+(cd dist/tessera-0.6.0 && sha256sum -c SHA256SUMS)
 ```
 
-The generated launcher XML and PNG assets are included in source. To regenerate them after design changes, run `python3 -B tests/build_visuals.py` with Pillow installed. Kodi itself needs no pip packages, Lab server or Toolkit to run Mosaic.
+The generated launcher XML and PNG assets are included in source. To regenerate them after design changes, run `python3 -B tests/build_visuals.py` with Pillow installed. Kodi itself needs no pip packages, Lab server or Toolkit to run Tessera.
 
-The skin includes Omega's standard Estuary windows with their original notices. See [skin attribution](skin.mosaic/NOTICE.md) and the [companion license](script.mosaic.layout/LICENSE).
+The skin includes Omega's standard Estuary windows with their original notices. See [skin attribution](skin.tessera/NOTICE.md) and the [companion license](script.tessera.layout/LICENSE).

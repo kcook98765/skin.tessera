@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "script.mosaic.layout"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "script.tessera.layout"))
 from resources.lib.content import collection, resume_seconds
 
 

@@ -6,7 +6,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'script.mosaic.layout'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'script.tessera.layout'))
 from resources.lib.canvas import Book, Canvas
 from resources.lib.canvasstore import CanvasStore, decode, encode, reference
 from resources.lib.presets import FACTORY

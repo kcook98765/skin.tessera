@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-ADDON = ROOT / 'script.mosaic.layout'
+ADDON = ROOT / 'script.tessera.layout'
 sys.path.insert(0, str(ADDON))
 from resources.lib import adding, canvasstore
 from resources.lib.canvas import Book
@@ -102,7 +102,7 @@ class LivingContextTests(unittest.TestCase):
             rpc.return_value = {'artistdetails': ARTIST}
             with self.assertRaises(adding.AddError):
                 self.source.from_listitem(item, 'musicdb://artists/', '')
-        native = import_module('add_to_mosaic')
+        native = import_module('add_to_tessera')
         with patch.object(native, 'xbmc', Mock(getInfoLabel=lambda _: 'musicdb://artists/',
                                               getCondVisibility=lambda _: False)), patch.object(
                 native, '_run', lambda choose: choose(None)), patch.object(self.source, 'request') as rpc:

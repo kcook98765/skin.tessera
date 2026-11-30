@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-ADDON = ROOT / 'script.mosaic.layout'
+ADDON = ROOT / 'script.tessera.layout'
 sys.path.insert(0, str(ADDON))
 from resources.lib import adding
 from resources.lib.canvas import MAX_PAGES, Book, Page
@@ -132,7 +132,7 @@ class NativeSourceTests(unittest.TestCase):
         stubs.start()
         self.addCleanup(stubs.stop)
         self.source = import_module('resources.lib.context_source')
-        self.native = import_module('add_to_mosaic')
+        self.native = import_module('add_to_tessera')
         self.content = self.source.content
 
     def test_manifest_runtime_types_match_and_cast_preserves_select_and_up(self):
@@ -145,7 +145,14 @@ class NativeSourceTests(unittest.TestCase):
         self.assertEqual(set(re.findall(r'String.IsEqual\(ListItem.DBType,(\w+)\)', condition)),
                          set(self.source.VIDEO + self.source.AUDIO + ('artist', 'season')))
         self.assertIn('ListItem.DBID', condition)
-        info = ET.parse(ROOT/'skin.mosaic/xml/DialogVideoInfo.xml')
+        skin_xml = ROOT/'skin.tessera/xml'
+        marker = ET.parse(skin_xml/'Includes.xml').find(".//include[@name='TesseraLibraryMarker']/control")
+        self.assertEqual(marker.findtext('label'), 'skin.tessera')
+        for name in ('MyVideoNav.xml', 'MyMusicNav.xml'):
+            self.assertIn('TesseraLibraryMarker', [node.text for node in ET.parse(skin_xml/name).iter('include')])
+        self.assertTrue(condition.startswith(f"String.IsEqual(Control.GetLabel({marker.get('id')}),skin.tessera) + "
+                                             '!System.AddonIsEnabled(script.mosaic.layout) + '))
+        info = ET.parse(skin_xml/'DialogVideoInfo.xml')
         cast = info.find('.//control[@id="50"]')
         self.assertIsNone(cast.find('onclick'))  # native search
         self.assertTrue(cast.findall('onup'))
@@ -153,8 +160,28 @@ class NativeSourceTests(unittest.TestCase):
         buttons = [{p.get('name'): p.get('value') for p in el.findall('param')}
                    for el in info.findall('.//include[@content="InfoDialogButton"]')]
         self.assertTrue(any(b['id'] == actor_id and b.get('onclick_1') ==
-                            'RunScript(script.mosaic.layout,add-info,actor)' for b in buttons))
-        self.assertTrue(any(b.get('onclick_1') == 'RunScript(script.mosaic.layout,add-info,item)' for b in buttons))
+                            'RunScript(script.tessera.layout,add-info,actor)' for b in buttons))
+        self.assertTrue(any(b.get('onclick_1') == 'RunScript(script.tessera.layout,add-info,item)' for b in buttons))
+
+    def test_native_add_routes_check_skin_and_legacy_companion_before_profile_access(self):
+        for skin in ('skin.tessera', 'skin.mosaic', 'skin.estuary'):
+            for legacy in (False, True):
+                def visible(condition):
+                    self.assertEqual(condition, 'System.AddonIsEnabled(script.mosaic.layout)')
+                    return legacy
+                api = Mock(getSkinDir=lambda: skin, getCondVisibility=visible)
+                with self.subTest(skin=skin, legacy=legacy), patch.object(self.native, 'xbmc', api), patch.object(
+                        self.native, 'xbmcgui', Mock()), patch.object(self.native, 'xbmcaddon', Mock()) as addons, patch.object(
+                        self.native, 'xbmcvfs', Mock(translatePath=lambda _: str(ROOT))), patch.object(adding, 'run_add') as run:
+                    self.native.add_context()
+                    self.native.add_info('item')
+                    self.native.add_info('actor')
+                    if skin == 'skin.tessera' and not legacy:
+                        self.assertEqual(run.call_count, 3)
+                        self.assertEqual(addons.Addon.call_args.args, ('script.tessera.layout',))
+                    else:
+                        run.assert_not_called()
+                        addons.Addon.assert_not_called()
 
     def test_video_tag_to_exact_native_row_and_related_values(self):
         row = {'movieid': 44, 'title': 'Example', 'year': 2002, 'uniqueid': {'imdb': 'tt123', 'private': 'x'},
