@@ -106,7 +106,7 @@ class PayloadTests(unittest.TestCase):
         self.assertNotIn('image', preview)
         style = styles.resolve({}, {'art': 'none'}, {'preset': 'showcase'}, MOVIE)
         preview = options.preset_preview(style, SimpleNamespace(cover='/local/cover.jpg', fanart='/local/back.jpg'))
-        self.assertIn('Media artwork is off. Independent background and foreground images can still show.',
+        self.assertIn('Media artwork is off. Assigned images stay.',
                       preview['detail'])
         self.assertNotIn('image', preview)
 

@@ -28,7 +28,7 @@ PRESET_DETAILS = {
     'progress': 'Playback progress and status when available', 'clearlogo': 'Leading logo, or cover if missing',
     'icon': 'Image-led caption without extra metadata', 'informational': 'Text and available playback status',
     'showcase': 'Large backdrop with a simple caption', 'poster-only': 'Fitted cover with a title fallback',
-    'typeset': 'Text and accent bar, with media artwork off by default',
+    'typeset': 'Text with an accent bar',
 }
 
 
@@ -75,7 +75,7 @@ def artwork_preview(style, art=None):
     cover = art.cover if art else ''
     photo, icon, _ = styles.artwork(mode, art, cover, '', '')
     if mode == 'none':
-        detail = 'Media artwork is off. Independent background and foreground images can still show.'
+        detail = 'Media artwork is off. Assigned images stay.'
     elif mode == 'fanart':
         detail = ('Fanart, or source art if missing' if art is None else
                   'Fanart backdrop' if art.fanart else 'No local fanart; using source art as backdrop' if cover else

@@ -76,12 +76,17 @@ class LayerRenderTests(unittest.TestCase):
         self.view = SimpleNamespace(title=REF['title'], section='MOVIE', detail='2024', art='/cover.jpg',
                                     fanart='/wide.jpg', clearlogo='/logo.png', progress=30)
 
-    def draw(self, style=None, *, width=1, height=1, posters=(), view=None):
-        current = page(style, width=width, height=height)
+    def draw(self, style=None, *, defaults=None, width=1, height=1, posters=(), view=None):
+        current = page(style, defaults=defaults, width=width, height=height)
         self.scene.sync(current, KEY, {KEY: view or self.view}, {}, {}, 0, posters={KEY: posters})
 
     def values(self, prefix, *keys):
         return tuple(self.window.props[f'Tessera.{prefix}.{key}'] for key in keys)
+
+    def assert_image_colors(self, face, icon, photo):
+        base, extra = r.child_ids(face)
+        self.assertEqual(tuple(self.window.getControl(id_).color_diffuse for id_ in (base+2, extra, base+6, extra+1)),
+                         (icon, icon, photo, photo))
 
     def test_all_anchors_at_largest_size_are_distinct_and_keep_captions_clear(self):
         for (width, height), source in product(FOOTPRINTS, (LOCAL, RESOURCE)):
@@ -109,7 +114,7 @@ class LayerRenderTests(unittest.TestCase):
 
     def test_size_diffuse_and_background_opacity_use_independent_native_controls(self):
         style = {'art': 'none', 'pack': PACK, 'icon': LOCAL, 'foreground_anchor': 'center', 'foreground_size': 100}
-        base, extra = r.child_ids(r.FRONT)
+        base, _ = r.child_ids(r.FRONT)
         self.draw(style)
         large = self.scene.geometry[base+2]
         self.draw({**style, 'foreground_size': 50})
@@ -117,27 +122,32 @@ class LayerRenderTests(unittest.TestCase):
         self.assertEqual(small[2:], tuple(n // 2 for n in large[2:]))
         self.assertLessEqual(abs(2 * small[0] + small[2] - 2 * large[0] - large[2]), 1)
         self.assertLessEqual(abs(2 * small[1] + small[3] - 2 * large[1] - large[3]), 1)
+        defaults = {'foreground_tint': 'gold', 'foreground_opacity': 50, 'background_opacity': 25}
+        controls = [self.window.getControl(id_) for face in (r.FACE, r.FRONT)
+                    for b, e in (r.child_ids(face),) for id_ in (b+2, e, b+6, e+1)]
+        before = [c.color_writes for c in controls]
         for fit in ('fit', 'crop'):
-            self.draw({**style, 'fit': fit, 'foreground_tint': 'gold', 'foreground_opacity': 50,
-                       'background_opacity': 25})
+            self.draw({**style, 'fit': fit}, defaults=defaults)
             self.assertEqual(self.scene.geometry[base+2], large)
-            for prefix in ('Face0', 'Front'):
-                self.assertEqual(self.values(prefix, 'Icon', 'IconDiffuse', 'PhotoDiffuse'),
-                                 ('/sample-local.png', '80FFD48E', '40FFFFFF'))
+            for face, prefix in ((r.FACE, 'Face0'), (r.FRONT, 'Front')):
+                self.assertEqual(self.values(prefix, 'Icon'), ('/sample-local.png',))
+                self.assert_image_colors(face, '0x80FFD48E', '0x40FFFFFF')
                 self.assertEqual(self.values(prefix, 'Photo', 'FitPhoto'), (PACK, '') if fit == 'crop' else ('', PACK))
+            self.assertEqual([c.color_writes for c in controls], [n+1 for n in before])
         self.draw({**style, 'foreground_opacity': 0, 'background_opacity': 0})
-        self.assertEqual(self.values('Front', 'IconDiffuse', 'PhotoDiffuse', 'Shade'), ('00FFFFFF', '00FFFFFF', ''))
+        self.assert_image_colors(r.FRONT, '0x00FFFFFF', '0x00FFFFFF')
+        self.assertEqual(self.values('Front', 'Shade'), ('',))
         self.assertEqual(self.scene.geometry[base+2], large)
         self.draw(style)
-        self.assertEqual(self.values('Front', 'IconDiffuse', 'PhotoDiffuse'), ('FFFFFFFF', 'FFFFFFFF'))
+        self.assert_image_colors(r.FRONT, '0xFFFFFFFF', '0xFFFFFFFF')
 
         xml = ET.parse(XML)
-        for slot in (*range(r.SLOTS), None):
-            prefix = 'Front' if slot is None else f'Face{slot}'
-            base, extra = r.child_ids(r.FRONT if slot is None else r.FACE+slot)
-            for control, prop in ((base+2, 'Icon'), (extra, 'Icon'), (base+6, 'Photo'), (extra+1, 'Photo')):
+        for face in (*range(r.FACE, r.FACE+r.SLOTS), r.FRONT):
+            base, extra = r.child_ids(face)
+            for control in (base+2, extra, base+6, extra+1):
                 node = xml.find(f'.//control[@id="{control}"]')
-                self.assertEqual(node.findtext('colordiffuse'), f'$INFO[Window.Property(Tessera.{prefix}.{prop}Diffuse)]')
+                self.assertEqual(node.get('type'), 'image')
+                self.assertEqual(node.findtext('colordiffuse'), 'FFFFFFFF')
             self.assertEqual(xml.findtext(f'.//control[@id="{base+2}"]/aspectratio'), 'keep')
 
     def test_logo_is_adjusted_but_cover_and_missing_assignment_restore_legacy(self):
@@ -146,13 +156,16 @@ class LayerRenderTests(unittest.TestCase):
         self.draw({'preset': 'clearlogo'})
         legacy = self.scene.geometry[base+2]
         self.draw(style)
-        self.assertEqual(self.values('Front', 'Icon', 'IconDiffuse'), ('/logo.png', 'FF9DECD9'))
+        self.assertEqual(self.values('Front', 'Icon'), ('/logo.png',))
+        self.assert_image_colors(r.FRONT, '0xFF9DECD9', '0xFFFFFFFF')
         self.assertNotEqual(self.scene.geometry[base+2], legacy)
         self.draw({**style, 'icon': 'b'*64 + '.png'})
-        self.assertEqual(self.values('Front', 'Icon', 'IconDiffuse'), ('/logo.png', 'FFFFFFFF'))
+        self.assertEqual(self.values('Front', 'Icon'), ('/logo.png',))
+        self.assert_image_colors(r.FRONT, '0xFFFFFFFF', '0xFFFFFFFF')
         self.assertEqual(self.scene.geometry[base+2], legacy)
         self.draw({**style, 'icon': 'auto'}, view=replace_view(self.view, clearlogo=''))
-        self.assertEqual(self.values('Front', 'Icon', 'IconDiffuse'), ('/cover.jpg', 'FFFFFFFF'))
+        self.assertEqual(self.values('Front', 'Icon'), ('/cover.jpg',))
+        self.assert_image_colors(r.FRONT, '0xFFFFFFFF', '0xFFFFFFFF')
         self.assertEqual(self.scene.geometry[base+2], legacy)
         self.draw({**style, 'icon': 'hidden', 'pack': PACK})
         self.assertEqual(self.values('Front', 'Icon', 'Photo'), ('', PACK))
@@ -164,8 +177,8 @@ class LayerRenderTests(unittest.TestCase):
         self.draw({'foreground_anchor': 'center', 'foreground_size': 100, 'foreground_tint': 'rose',
                    'foreground_opacity': 25, 'background_opacity': 25}, width=2, posters=covers)
         self.assertEqual(self.scene.geometry, stationary)
-        self.assertEqual(self.values('Front', 'Icon', 'Photo', 'FitPhoto', 'IconDiffuse', 'PhotoDiffuse'),
-                         ('/cover.jpg', *covers, 'FFFFFFFF', 'FFFFFFFF'))
+        self.assertEqual(self.values('Front', 'Icon', 'Photo', 'FitPhoto'), ('/cover.jpg', *covers))
+        self.assert_image_colors(r.FRONT, '0xFFFFFFFF', '0xFFFFFFFF')
 
 
 def replace_view(view, **changes):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import TYPE_CHECKING, cast
 from unicodedata import combining, east_asian_width
 
 from . import appearance_layers as layers, styles
@@ -10,6 +11,9 @@ from .artwork_store import valid_id
 from .layout import BY_KEY
 from .grid import SIZE
 from .resource_paths import icon_path
+
+if TYPE_CHECKING:
+    from xbmcgui import ControlImage
 
 KEYS = tuple(BY_KEY)
 FIRST, FACE, FRONT = 300, 500, 520
@@ -194,6 +198,7 @@ class TileScene:
         self.local_artwork = lru_cache(maxsize=64)(local_artwork)
         self.controls = {}
         self.properties = {}
+        self.image_colors: dict[int, str] = {}
         self.geometry = {}
         self.sizes = {}
         self.faces = {}
@@ -285,6 +290,12 @@ class TileScene:
         if id_ not in self.controls:
             self.controls[id_] = self.window.getControl(id_)
         return self.controls[id_]
+
+    def image_color(self, id_, color):
+        if self.image_colors.get(id_) != color:
+            # Color belongs to the XML image, even when a modal is active.
+            cast('ControlImage', self.control(id_)).setColorDiffuse('0x' + color)
+            self.image_colors[id_] = color
 
     def box(self, id_, x, y, w, h):
         old = self.geometry.get(id_)
@@ -404,10 +415,15 @@ class TileScene:
             crop, fit = (companions + ('',))[:2]
         self.prop(prefix+'.Photo', crop)
         self.prop(prefix+'.FitPhoto', fit)
-        self.prop(prefix+'.PhotoDiffuse', layers.diffuse(opacity) if photo else layers.NEUTRAL)
         self.prop(prefix+'.Icon', '' if crop_icon else icon)
         self.prop(prefix+'.CropIcon', icon if crop_icon else '')
-        self.prop(prefix+'.IconDiffuse', layers.foreground_diffuse(style) if adjustable else layers.NEUTRAL)
+        base, extra = child_ids(id_)
+        photo_color = layers.diffuse(opacity) if photo else layers.NEUTRAL
+        icon_color = layers.foreground_diffuse(style) if adjustable else layers.NEUTRAL
+        for control in (base+6, extra+1):
+            self.image_color(control, photo_color)
+        for control in (base+2, extra):
+            self.image_color(control, icon_color)
         self.prop(prefix+'.Shade', self.shade(style['shade']) if (photo and opacity and not bare_poster or translucent) else '')
         self.prop(prefix+'.Ink', accent if not spacer and not bare_poster and (title or section) else '')
         self.prop(prefix+'.Meter', accent if percent else '')

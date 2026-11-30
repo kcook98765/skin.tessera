@@ -39,9 +39,19 @@ class Control:
         self.visible = visible
 
 
+class ImageControl(Control):
+    color_diffuse = None
+    color_writes = 0
+
+    def setColorDiffuse(self, color):
+        self.color_diffuse = color
+        self.color_writes += 1
+
+
 class Window:
     def __init__(self):
-        self.controls = {int(n.get('id')): Control() for n in ET.parse(XML).findall('.//control[@id]')}
+        self.controls = {int(n.get('id')): (ImageControl if n.get('type') == 'image' else Control)()
+                         for n in ET.parse(XML).findall('.//control[@id]')}
         self.props = {}
         self.focus = None
 
@@ -467,15 +477,17 @@ class MotionTests(unittest.TestCase):
                                                                          section='MOVIE', detail='2024')
         self.start()
         self.toolbar(r.EDIT)
-        props = self.window.props
         menu = (r.TILE_MENU, 'Change appearance', 'A film')
-        front_icon = r.child_ids(r.FRONT)[0]+2
+        front_base, _ = r.child_ids(r.FRONT)
+        front_icon = front_base+2
+        icon_control = self.window.getControl(front_icon)
+        photo_control = self.window.getControl(front_base+6)
         original = self.store.path.read_bytes()
         original_icon = self.ui.scene.geometry[front_icon]
 
         self.toolbar(*menu, 'Foreground image', 'Position', 'Top right')
         self.assertNotEqual(self.ui.scene.geometry[front_icon], original_icon)
-        self.assertEqual(props['Tessera.Front.IconDiffuse'], '809DDCFF')
+        self.assertEqual(icon_control.color_diffuse, '0x809DDCFF')
         self.assertEqual(self.ui.grid.page.grid.tiles, tiles)
         self.assertEqual(self.store.path.read_bytes(), original)
         self.remote('back')
@@ -483,12 +495,13 @@ class MotionTests(unittest.TestCase):
 
         self.toolbar(*menu, 'Foreground image', 'Reset adjustments')
         self.assertEqual(self.ui.grid.page.specs[origin]['appearance'], {'icon': icon, 'pack': pack})
-        self.assertEqual(props['Tessera.Front.IconDiffuse'], 'FFFFFFFF')
+        self.assertEqual(icon_control.color_diffuse, '0xFFFFFFFF')
         self.remote('back')
+        self.assertEqual(icon_control.color_diffuse, '0x809DDCFF')
 
         self.toolbar(*menu, 'Tile background', 'Background image opacity', '25%')
-        self.assertEqual(props['Tessera.Front.PhotoDiffuse'], '40FFFFFF')
-        self.assertEqual(props['Tessera.Front.IconDiffuse'], '809DDCFF')
+        self.assertEqual(photo_control.color_diffuse, '0x40FFFFFF')
+        self.assertEqual(icon_control.color_diffuse, '0x809DDCFF')
         self.assertEqual(self.store.path.read_bytes(), original)
         self.remote('select')
         self.assertEqual(CanvasStore(self.profile).load()[0].page.specs[origin]['appearance']['background_opacity'], 25)
@@ -498,9 +511,13 @@ class MotionTests(unittest.TestCase):
         self.remote('select')
 
         self.toolbar(r.TILE_MENU, 'Copy appearance', 'A film')
+        other_base, _ = r.child_ids(r.FACE + self.ui.scene.slots[other])
+        other_icon, other_photo = (self.window.getControl(other_base+offset) for offset in (2, 6))
+        self.assertEqual((other_icon.color_diffuse, other_photo.color_diffuse), ('0xFFFFFFFF', '0xFFFFFFFF'))
         self.toolbar(r.TILE_MENU, 'Paste appearance', 'Another film')
         saved = self.store.path.read_bytes()
         self.assertEqual(self.ui.grid.page.specs[other]['appearance'], self.ui.grid.page.specs[origin]['appearance'])
+        self.assertEqual((other_icon.color_diffuse, other_photo.color_diffuse), ('0x809DDCFF', '0x40FFFFFF'))
         self.assertEqual(self.store.path.read_bytes(), saved)
         self.remote('select')
         stored = CanvasStore(self.profile).load()[0].page
@@ -508,6 +525,7 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(stored.specs[other], {**specs[other], 'appearance': stored.specs[origin]['appearance']})
         self.toolbar(r.UNDO)
         self.assertEqual(CanvasStore(self.profile).load()[0].page.specs[other], specs[other])
+        self.assertEqual((other_icon.color_diffuse, other_photo.color_diffuse), ('0xFFFFFFFF', '0xFFFFFFFF'))
 
     def test_show_title_overrides_poster_only_through_staging_save_and_cancel(self):
         key = instance_id()
