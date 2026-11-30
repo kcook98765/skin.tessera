@@ -6,8 +6,8 @@ In Kodi's library, use **Add to Tessera** from a supported item's context menu. 
 
 ## Install on Kodi 21.3 Omega
 
-1. [Build the 0.6.0 ZIPs](#build-locally), then copy both ZIPs from `dist/tessera-0.6.0/` to a location Kodi can browse. Their SHA-256 checksums are in the same folder.
-2. In Kodi, open **Add-ons → Install from zip file**. Install `script.tessera.layout-0.6.0.zip` first and `skin.tessera-0.6.0.zip` second. Review Kodi's normal local ZIP confirmation if it appears.
+1. Copy both ZIPs from `dist/tessera-0.6.2/` to a location Kodi can browse. Their SHA-256 checksums are in the same folder. To recreate them from source, see [Build locally](#build-locally).
+2. In Kodi, open **Add-ons → Install from zip file**. Install `script.tessera.layout-0.6.2.zip` first and `skin.tessera-0.6.2.zip` second. Review Kodi's normal local ZIP confirmation if it appears.
 3. Open **Settings → Interface → Skin**, select **Tessera**, and choose **Yes** to keep it.
 4. Return to Home to open Tessera. The underlying Home also has **Open Tessera** and **Settings** buttons.
 
@@ -15,7 +15,7 @@ You can return to Estuary from **Settings → Interface → Skin**. Tessera's sa
 
 ### If Mosaic 0.5.2 is also installed
 
-Tessera has new add-on IDs and its own canvas. Switching skins does not copy or modify your Mosaic canvas. With both companions enabled, **Add to Mosaic** can still appear and writes to Mosaic, even in the Tessera skin. Tessera hides its library actions in that state.
+Tessera has its own canvas. To bring your Mosaic pages across, open **Edit Home → Canvas → Import Mosaic layout** before saving any Tessera edits. Review the import counts and confirm. [Migration and rollback](docs/TESSERA-MIGRATION.md)
 
 To use **Add to Tessera**, select the Tessera skin, then disable **Mosaic Home** (`script.mosaic.layout`) under **My add-ons → Program add-ons**. If Kodi reports that the old skin depends on it, disable the inactive Mosaic skin first. Keep the Mosaic profile data. To switch back, re-enable the old companion and skin and select Mosaic again.
 
@@ -30,7 +30,7 @@ To use **Add to Tessera**, select the Tessera skin, then disable **Mosaic Home**
 | Carry a tile to another page | Move it to the left or right edge and press outward. Tessera previews the transfer if the destination edge has room for the full tile. Back returns the tile to its original page and position. |
 | Save or cancel | Select places the tile. Back discards the current preview. Back again leaves Edit Home. |
 | Resize a tile | In editing mode, press Up from the top row and choose **Resize**. Select the tile and footprint, review the preview, then press Select to save or Back to cancel. |
-| Manage pages | Choose **Canvas → Add page** to start empty, use a template, generate from media, or duplicate an existing page. The Canvas menu also handles naming, order, backgrounds and wrapping. Review the preview before saving. |
+| Manage pages | Choose **Canvas → Add page** to start empty, use a template, generate from media, Kodi favourites or a movie smart playlist, or duplicate an existing page. Review the preview before saving. |
 | Customize a tile | In the edit toolbar choose **Tile** to add a tile or change its content, appearance or action. Preview and save with Select or cancel with Back. |
 | Theme a page | Choose **Canvas → Page theme** in the edit toolbar. Select saves the preview and Back cancels it. Cinema and Science fiction can show local fanart as you change focus. |
 | Reduce movement | Use **Reduce motion** to switch to immediate tile and page placement. |
@@ -42,6 +42,12 @@ A blocked fit leaves the preview in its last valid position. Large tiles can swa
 
 For optional photography or artwork, open **Add-ons → Install from repository → Kodi Add-on repository → Image collections** and install a pack such as **Skin Backgrounds – Titanium**. In Tessera's tile or page appearance menu, choose **Resource image**, select an image from the installed pack and confirm the preview.
 
+Use **Tile → Add content tile** for **Kodi favourite**, **Favourites collection**, **Smart playlist**, **Rotating smart playlist**, or **Installed video add-on**. The favourites collection opens a list of supported entries. A smart playlist opens a local movie collection. **Canvas → Add page → From smart playlist** turns a short selection into an editable page. The rotating version keeps the pictured film stable while you have it selected. The video add-on picker can open the add-on root or a supported folder chosen from that root.
+
+Choose **Canvas → Page background → Tile spacing** for spacious, standard or compact gutters without moving tiles. From the same menu, choose a resource image and **Rotating resource images** to cycle through its installed pack, or choose **Now-playing artwork** for local Kodi artwork. Use **Tessera wordmark** to hide the logo and name on a page. [Content formats and compatibility](docs/TESSERA-DESIGN.md)
+
+The [0.6.2 qualification report](docs/TESSERA-REPORT.md) includes private native Media Review recordings.
+
 Historical Mosaic material: [0.5 living-media guide](docs/LIVING-DESIGN.md), [0.5 qualification and Media Review](docs/LIVING-REPORT.md), [0.4 contextual milestone](docs/CONTEXTUAL-REPORT.md) and [0.3 baseline](docs/CANVAS-REPORT.md).
 
 ## Build locally
@@ -51,7 +57,7 @@ Use Python 3.11 or newer for the ZIP builder. Run from this repository:
 ```sh
 python3 -B -m unittest discover -s tests
 python3 tools/package.py
-(cd dist/tessera-0.6.0 && sha256sum -c SHA256SUMS)
+(cd dist/tessera-0.6.2 && sha256sum -c SHA256SUMS)
 ```
 
 The generated launcher XML and PNG assets are included in source. To regenerate them after design changes, run `python3 -B tests/build_visuals.py` with Pillow installed. Kodi itself needs no pip packages, Lab server or Toolkit to run Tessera.
