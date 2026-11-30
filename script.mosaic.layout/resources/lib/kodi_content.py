@@ -1,5 +1,7 @@
 """Kodi adapter for Mosaic library tiles. Keep artwork and media IDs in memory."""
 
+from __future__ import annotations
+
 import json
 
 import xbmc
@@ -50,6 +52,7 @@ def browse(key, media):
     playback = "Resume" if key == "continue-watching" else "Play"
     choice = dialog.select(card.title, [playback, "Media details"])
     if choice == 0:
+        xbmcgui.Window(10000).setProperty("Mosaic.ReturnKey", key)
         params = {"item": card.reference, "options": {"resume": key == "continue-watching"}}
         if request("Player.Open", params) is None:
             dialog.ok(title, "Kodi could not play this item.")

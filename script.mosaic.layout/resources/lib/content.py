@@ -1,5 +1,7 @@
 """Bounded library widgets backed by Kodi's local JSON-RPC API."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from math import isfinite
 from typing import Callable, Iterator
