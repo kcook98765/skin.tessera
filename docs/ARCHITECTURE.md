@@ -1,5 +1,7 @@
 # Architecture
 
+> **Historical design note.** This documents Tessera's early implementation under its internal working name, Mosaic. See the [current Tessera design guide](TESSERA-DESIGN.md).
+
 `skin.mosaic` replaces Home and retains the standard windows from the Kodi 21.3 Omega Estuary baseline. Mosaic Home launches `script.mosaic.layout` and keeps a manual entry and Settings available. Baseline attribution and licenses travel with the skin.
 
 The companion is a native Python WindowXML launcher. It owns the only custom home surface. Its focus and edit states share the same tile visuals. Native settings, library views, weather and add-ons use Kodi's standard windows. Both packages run on Kodi without Lab connectivity.

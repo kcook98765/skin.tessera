@@ -116,7 +116,7 @@ def inspect_legacy(legacy_profile: Path, *, use_backup: bool = False) -> tuple[B
             book, details, _ = _read_selected(parent, use_backup)
             return book, details
     except (OSError, ValueError, NotImplementedError):
-        raise MigrationError('Could not read the local Mosaic profile safely.') from None
+        raise MigrationError('Could not safely read the Mosaic add-on data in this Kodi profile.') from None
 
 
 def _require_empty(root, *allowed):
@@ -185,7 +185,7 @@ def import_legacy(target_store: CanvasStore, legacy_profile: Path, *, use_backup
     target = legacy.with_name(_TARGET)
     lock = target_store.lock_path
     if target_store.path != target / _PRIMARY or lock is None or lock.parent != target:
-        raise MigrationError('Mosaic and Tessera must belong to the same local Kodi profile.')
+        raise MigrationError('The source and destination must be in the same local Kodi profile.')
     if not _CAN_PUBLISH:
         raise MigrationError('Safe create-only import is unavailable on this platform.')
     try:

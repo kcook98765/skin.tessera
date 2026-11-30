@@ -1,5 +1,7 @@
 # Mosaic layout format
 
+> **Historical design note.** This documents Tessera's early layout format under its internal working name, Mosaic. See the [current Tessera design guide](TESSERA-DESIGN.md).
+
 Mosaic reads `special://profile/addon_data/script.mosaic.layout/layout.json`. Kodi translates that location for the active profile. On an ordinary local installation the file can be copied between profiles with Kodi stopped. Copy the backup separately if you want to retain the preceding version too.
 
 Version 2 stores a 4×4 layout. The top-left cell is (0, 0). Width and height are measured in cells. The allowed sizes are 1×1, 2×1, 1×2 and 2×2.

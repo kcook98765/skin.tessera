@@ -1,5 +1,7 @@
 # Mosaic canvas architecture and recovery
 
+> **Historical design note.** This documents Tessera's version 3 canvas under its internal working name, Mosaic. See the [current Tessera design guide](TESSERA-DESIGN.md).
+
 Mosaic uses one retained Python WindowXML for watching and editing the canvas. A fixed pool of Kodi XML buttons and artwork surfaces renders each active 4 × 4 page. The directional callbacks send small events to the script loop. That loop updates focus, slots and animation while continuing to process input. Standard settings, library views and dialogs come from the Omega Estuary foundation.
 
 ## Layout storage

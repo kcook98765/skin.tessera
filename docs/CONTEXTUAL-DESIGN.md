@@ -1,5 +1,7 @@
 # Contextual content and appearance design
 
+> **Historical design note.** This documents Tessera's contextual and appearance work under its internal working name, Mosaic. See the [current Tessera design guide](TESSERA-DESIGN.md).
+
 ## Add from the native library
 
 Open a supported item in Kodi's Videos or Music library, open its context menu, and choose **Add to Mosaic**. If the item has usable related data, the first chooser offers the item and its available people or collection tags. Choose a destination with space or create a new page. Select **Use page default** for the shortest path or choose a style. Confirm the displayed placement to save. The library remains open on the original item.
