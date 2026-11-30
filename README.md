@@ -85,7 +85,7 @@ Choose **Canvas → Page background → Tile spacing** for spacious, standard or
 ## Compatibility and platform limits
 
 - The [0.6.2 baseline](docs/BASELINE.md) was exercised on stock Kodi 21.3 Omega. Kodi 22 Piers had static checks only; native compatibility is still open.
-- Physical remotes (CEC, Bluetooth and IR) and devices such as Android TV, NVIDIA Shield and LibreELEC still need qualification. Windows profile storage, TV overscan and performance on lower-powered devices also remain open.
+- Physical remotes (CEC, Bluetooth and IR) and devices such as Android TV, NVIDIA Shield and LibreELEC still need qualification. Windows profile storage, TV overscan and performance on lower-powered devices also remain open. [Physical-device checklist](docs/PHYSICAL-DEVICE-CHECKLIST.md)
 - Use a local Kodi profile for layout persistence. Mosaic import and local smart playlist discovery require platform support for safe local file access; media-file favourites also require POSIX support. Smart playlist tiles support simple movie `.xsp` playlists. See the [layout and compatibility guide](docs/TESSERA-DESIGN.md) for supported formats.
 
 Report reproducible issues through the repository issue tracker with your Kodi version and platform. Contributions go through focused branches and pull requests.
