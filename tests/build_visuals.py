@@ -300,6 +300,8 @@ def window_tree():
     image(controls, 96, 934, 1728, 2, "tessera-rule.png")
     label(controls, 96, 951, 370, 70, info("Mode"), "font20_title", MINT)
     label(controls, 478, 951, 1346, 70, info("Hint"), "font12", PALE)
+    splash = image(controls, 0, 0, 1920, 1080, info('StartupOverlay'), aspect='keep')
+    tag(splash, 'visible', '!String.IsEmpty(Window.Property(Tessera.StartupOverlay)) + !Player.HasMedia')
     return ET.ElementTree(window)
 
 
@@ -308,7 +310,7 @@ def window_xml():
     xml.parent.mkdir(parents=True, exist_ok=True)
     window = window_tree()
     ET.indent(window, "    ")
-    window.write(xml, encoding="utf-8", xml_declaration=True)
+    xml.write_bytes(ET.tostring(window.getroot(), encoding="utf-8", xml_declaration=True) + b"\n")
 
 
 if __name__ == "__main__":
