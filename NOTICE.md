@@ -1,0 +1,7 @@
+# Tessera and Estuary attribution
+
+The standard Kodi windows, dialogs, resource localizations, skin defaults, and required artwork are adapted from Estuary by phil65 (Team Kodi). The upstream baseline is Kodi 21.3 Omega, commit `a3a448d26b8d560a65655dab2cd122994dc4e146`. Tessera replaces `Home.xml` and the add-on metadata, supplies its own branding, and uses the inherited resources for native Kodi content windows. [Upstream Estuary source and assets](https://github.com/xbmc/xbmc/tree/a3a448d26b8d560a65655dab2cd122994dc4e146/addons/skin.estuary)
+
+Estuary and Tessera skin code are licensed under the GNU General Public License, version 2 only. The full text is in [LICENSE](LICENSE). Estuary artwork is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) unless a more specific notice applies. See also the notices shipped next to the inherited fonts, flag images and home photos.
+
+The Tessera brand icon, fanart, startup image, original gallery artwork and screenshot derivatives are © Tessera contributors, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The brand images use the bundled Noto Sans Regular, copyright 2015 Google Inc., licensed under the [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/). Where the screenshots show built-in windows and textures, those are adapted from Estuary and carry the attribution above.
