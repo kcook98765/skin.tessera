@@ -33,7 +33,7 @@ def browse(key, media):
     if not media:
         dialog.ok(title, empty)
         return
-    labels = []
+    labels: list[str | xbmcgui.ListItem] = []
     for card in media:
         secondary = card.detail
         if key == "continue-watching":

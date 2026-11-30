@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from math import isfinite
+from typing import Callable, Iterator
 
 LIMIT = 8
 WINDOW = 24
@@ -24,11 +25,13 @@ class Media:
         return {self.kind + "id": self.identity}
 
 
-def resume_seconds(value):
+def resume_seconds(value: object) -> float:
     if not isinstance(value, dict):
         return 0.0
     seconds = value.get("position")
-    if type(seconds) not in (int, float) or not isfinite(seconds) or seconds <= 0:
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
+        return 0.0
+    if not isfinite(seconds) or seconds <= 0:
         return 0.0
     return float(seconds)
 
@@ -40,7 +43,7 @@ def _label(value, limit=120):
     return " ".join(value.replace("[", "(").replace("]", ")").split())[:limit]
 
 
-def _items(result, schema, order_field):
+def _items(result, schema, order_field) -> Iterator[Media]:
     kind, collection, id_field = schema
     rows = result.get(collection)
     if not isinstance(rows, list):
@@ -69,13 +72,13 @@ def _items(result, schema, order_field):
                     resume_seconds(row.get("resume")))
 
 
-def collection(request, key):
+def collection(request: Callable[[str, dict], object], key: str) -> tuple[Media, ...]:
     """Query the current Kodi profile. Return only in-memory library references."""
     if key not in {"recently-added", "continue-watching"}:
         return ()
     recent = key == "recently-added"
     rank = "dateadded" if recent else "lastplayed"
-    collected = []
+    collected: list[Media] = []
     for schema, suffix in ((MOVIES, "Movies"), (EPISODES, "Episodes")):
         common = ["title", "art", "resume", rank]
         fields = ["showtitle", "season", "episode"] if schema == EPISODES else ["year"]
