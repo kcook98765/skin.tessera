@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<window>
+    <defaultcontrol always="true">10</defaultcontrol>
+    <onload condition="!Window(Home).Property(MosaicActive)">RunScript(script.mosaic.layout)</onload>
+    <controls>
+        <control type="image">
+            <left>0</left>
+            <top>0</top>
+            <width>1920</width>
+            <height>1080</height>
+            <texture colordiffuse="ff111728">colors/white.png</texture>
+        </control>
+        <control type="label">
+            <left>120</left>
+            <top>90</top>
+            <width>800</width>
+            <height>120</height>
+            <font>font52_title</font>
+            <label>Mosaic</label>
+            <textcolor>fff0f4ff</textcolor>
+        </control>
+        <control type="button" id="10">
+            <left>120</left>
+            <top>260</top>
+            <width>390</width>
+            <height>72</height>
+            <font>font32</font>
+            <label>Open Mosaic</label>
+            <ondown>11</ondown>
+            <onclick condition="!Window(Home).Property(MosaicActive)">RunScript(script.mosaic.layout)</onclick>
+        </control>
+        <control type="button" id="11">
+            <left>120</left>
+            <top>347</top>
+            <width>390</width>
+            <height>72</height>
+            <font>font32</font>
+            <label>Settings</label>
+            <onup>10</onup>
+            <onclick>ActivateWindow(Settings)</onclick>
+        </control>
+    </controls>
+</window>
