@@ -2,7 +2,7 @@
 
 ![Tessera — Your media, your mosaic](skin.tessera/resources/fanart.jpg)
 
-Tessera is experimental software. This branch builds a local 0.7.0 candidate. The [0.6.2 baseline](docs/BASELINE.md) has runtime coverage on stock Kodi 21.3 Omega and static validation for Kodi 22 Piers. Physical remotes and devices remain open qualification targets.
+Tessera is experimental software. This branch builds a local 0.7.1 candidate. The [0.6.2 baseline](docs/BASELINE.md) has runtime coverage on stock Kodi 21.3 Omega and static validation for Kodi 22 Piers. Physical remotes and devices remain open qualification targets.
 
 Tessera is a television home screen you can arrange using a directional remote. Put shortcuts, local media, people, widgets and decorative tiles on your own pages. Open **Edit Home** to pick up a tile and move it on the same page or carry it to the next. Tessera uses Kodi's library, native dialogs and standard windows.
 
@@ -10,10 +10,12 @@ In Kodi's library, use **Add to Tessera** from a supported item's context menu. 
 
 ## Install on Kodi 21.3 Omega
 
-1. Copy both ZIPs from `dist/tessera-0.7.0/` to a location Kodi can browse. Their SHA-256 checksums are in the same folder. To create them from source, see [Build locally](#build-locally).
-2. In Kodi, open **Add-ons → Install from zip file**. Install `script.tessera.layout-0.7.0.zip` first and `skin.tessera-0.7.0.zip` second. Review Kodi's normal local ZIP confirmation if it appears.
+1. Copy both ZIPs from `dist/tessera-0.7.1/` to a location Kodi can browse. Their SHA-256 checksums are in the same folder. To create them from source, see [Build locally](#build-locally).
+2. In Kodi, open **Add-ons → Install from zip file**. Install `script.tessera.layout-0.7.1.zip` first and `skin.tessera-0.7.1.zip` second. Review Kodi's normal local ZIP confirmation if it appears.
 3. Open **Settings → Interface → Skin**, select **Tessera**, and choose **Yes** to keep it.
 4. Return to Home to open Tessera. The underlying Home also has **Open Tessera** and **Settings** buttons.
+
+Tessera briefly shows its splash when Kodi starts at Home. Use **Skin settings → General → Show Tessera startup splash** to turn it off.
 
 You can return to Estuary from **Settings → Interface → Skin**. Tessera's saved layout remains in the active Kodi profile.
 
