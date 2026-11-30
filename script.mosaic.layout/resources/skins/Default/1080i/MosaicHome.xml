@@ -24,9 +24,27 @@
             <top>0</top>
             <width>1920</width>
             <height>1080</height>
-            <texture>mosaic-shade.png</texture>
+            <texture background="true">$INFO[Window.Property(Mosaic.FocusArt)]</texture>
+            <aspectratio>scale</aspectratio>
+            <fadetime>150</fadetime>
+        </control>
+        <control type="image">
+            <left>0</left>
+            <top>0</top>
+            <width>1920</width>
+            <height>1080</height>
+            <texture background="true">$INFO[Window.Property(Mosaic.FocusStill)]</texture>
+            <aspectratio>scale</aspectratio>
+            <fadetime>0</fadetime>
+        </control>
+        <control type="image">
+            <left>0</left>
+            <top>0</top>
+            <width>1920</width>
+            <height>1080</height>
+            <texture>$INFO[Window.Property(Mosaic.BackdropShade)]</texture>
             <aspectratio>stretch</aspectratio>
-            <visible>!String.IsEmpty(Window.Property(Mosaic.Backdrop))</visible>
+            <visible>!String.IsEmpty(Window.Property(Mosaic.Backdrop)) | !String.IsEmpty(Window.Property(Mosaic.FocusArt)) | !String.IsEmpty(Window.Property(Mosaic.FocusStill))</visible>
         </control>
         <control type="image">
             <left>96</left>
@@ -232,14 +250,45 @@
                 <texture>$INFO[Window.Property(Mosaic.Face0.Photo)]</texture>
                 <aspectratio>scale</aspectratio>
             </control>
+            <control type="image" id="2001">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face0.FitPhoto)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
             <control type="image" id="1007">
                 <left>0</left>
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture>mosaic-shade.png</texture>
+                <texture>$INFO[Window.Property(Mosaic.Face0.Shade)]</texture>
                 <aspectratio>stretch</aspectratio>
-                <visible>!String.IsEmpty(Window.Property(Mosaic.Face0.Photo))</visible>
+            </control>
+            <control type="image" id="1002">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face0.Icon)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
+            <control type="image" id="2000">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face0.CropIcon)]</texture>
+                <aspectratio aligny="top">scale</aspectratio>
+            </control>
+            <control type="image" id="2002">
+                <left>14</left>
+                <top>18</top>
+                <width>5</width>
+                <height>22</height>
+                <texture>$INFO[Window.Property(Mosaic.Face0.Ink)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
             <control type="label" id="1001">
                 <left>28</left>
@@ -250,14 +299,6 @@
                 <label>$INFO[Window.Property(Mosaic.Face0.Section)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
-            </control>
-            <control type="image" id="1002">
-                <left>342</left>
-                <top>17</top>
-                <width>48</width>
-                <height>48</height>
-                <texture>$INFO[Window.Property(Mosaic.Face0.Icon)]</texture>
-                <aspectratio>keep</aspectratio>
             </control>
             <control type="label" id="1003">
                 <left>28</left>
@@ -278,6 +319,23 @@
                 <label>$INFO[Window.Property(Mosaic.Face0.Preview)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
+            </control>
+            <control type="image" id="2003">
+                <left>28</left>
+                <top>138</top>
+                <width>361</width>
+                <height>6</height>
+                <texture>mosaic-rule.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face0.Track))</visible>
+            </control>
+            <control type="image" id="2004">
+                <left>28</left>
+                <top>138</top>
+                <width>1</width>
+                <height>6</height>
+                <texture>$INFO[Window.Property(Mosaic.Face0.Meter)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
         </control>
         <control type="group" id="501">
@@ -302,14 +360,45 @@
                 <texture>$INFO[Window.Property(Mosaic.Face1.Photo)]</texture>
                 <aspectratio>scale</aspectratio>
             </control>
+            <control type="image" id="2011">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face1.FitPhoto)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
             <control type="image" id="1017">
                 <left>0</left>
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture>mosaic-shade.png</texture>
+                <texture>$INFO[Window.Property(Mosaic.Face1.Shade)]</texture>
                 <aspectratio>stretch</aspectratio>
-                <visible>!String.IsEmpty(Window.Property(Mosaic.Face1.Photo))</visible>
+            </control>
+            <control type="image" id="1012">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face1.Icon)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
+            <control type="image" id="2010">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face1.CropIcon)]</texture>
+                <aspectratio aligny="top">scale</aspectratio>
+            </control>
+            <control type="image" id="2012">
+                <left>14</left>
+                <top>18</top>
+                <width>5</width>
+                <height>22</height>
+                <texture>$INFO[Window.Property(Mosaic.Face1.Ink)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
             <control type="label" id="1011">
                 <left>28</left>
@@ -320,14 +409,6 @@
                 <label>$INFO[Window.Property(Mosaic.Face1.Section)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
-            </control>
-            <control type="image" id="1012">
-                <left>342</left>
-                <top>17</top>
-                <width>48</width>
-                <height>48</height>
-                <texture>$INFO[Window.Property(Mosaic.Face1.Icon)]</texture>
-                <aspectratio>keep</aspectratio>
             </control>
             <control type="label" id="1013">
                 <left>28</left>
@@ -348,6 +429,23 @@
                 <label>$INFO[Window.Property(Mosaic.Face1.Preview)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
+            </control>
+            <control type="image" id="2013">
+                <left>28</left>
+                <top>138</top>
+                <width>361</width>
+                <height>6</height>
+                <texture>mosaic-rule.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face1.Track))</visible>
+            </control>
+            <control type="image" id="2014">
+                <left>28</left>
+                <top>138</top>
+                <width>1</width>
+                <height>6</height>
+                <texture>$INFO[Window.Property(Mosaic.Face1.Meter)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
         </control>
         <control type="group" id="502">
@@ -372,14 +470,45 @@
                 <texture>$INFO[Window.Property(Mosaic.Face2.Photo)]</texture>
                 <aspectratio>scale</aspectratio>
             </control>
+            <control type="image" id="2021">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face2.FitPhoto)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
             <control type="image" id="1027">
                 <left>0</left>
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture>mosaic-shade.png</texture>
+                <texture>$INFO[Window.Property(Mosaic.Face2.Shade)]</texture>
                 <aspectratio>stretch</aspectratio>
-                <visible>!String.IsEmpty(Window.Property(Mosaic.Face2.Photo))</visible>
+            </control>
+            <control type="image" id="1022">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face2.Icon)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
+            <control type="image" id="2020">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face2.CropIcon)]</texture>
+                <aspectratio aligny="top">scale</aspectratio>
+            </control>
+            <control type="image" id="2022">
+                <left>14</left>
+                <top>18</top>
+                <width>5</width>
+                <height>22</height>
+                <texture>$INFO[Window.Property(Mosaic.Face2.Ink)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
             <control type="label" id="1021">
                 <left>28</left>
@@ -390,14 +519,6 @@
                 <label>$INFO[Window.Property(Mosaic.Face2.Section)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
-            </control>
-            <control type="image" id="1022">
-                <left>342</left>
-                <top>17</top>
-                <width>48</width>
-                <height>48</height>
-                <texture>$INFO[Window.Property(Mosaic.Face2.Icon)]</texture>
-                <aspectratio>keep</aspectratio>
             </control>
             <control type="label" id="1023">
                 <left>28</left>
@@ -418,6 +539,23 @@
                 <label>$INFO[Window.Property(Mosaic.Face2.Preview)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
+            </control>
+            <control type="image" id="2023">
+                <left>28</left>
+                <top>138</top>
+                <width>361</width>
+                <height>6</height>
+                <texture>mosaic-rule.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face2.Track))</visible>
+            </control>
+            <control type="image" id="2024">
+                <left>28</left>
+                <top>138</top>
+                <width>1</width>
+                <height>6</height>
+                <texture>$INFO[Window.Property(Mosaic.Face2.Meter)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
         </control>
         <control type="group" id="503">
@@ -442,14 +580,45 @@
                 <texture>$INFO[Window.Property(Mosaic.Face3.Photo)]</texture>
                 <aspectratio>scale</aspectratio>
             </control>
+            <control type="image" id="2031">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face3.FitPhoto)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
             <control type="image" id="1037">
                 <left>0</left>
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture>mosaic-shade.png</texture>
+                <texture>$INFO[Window.Property(Mosaic.Face3.Shade)]</texture>
                 <aspectratio>stretch</aspectratio>
-                <visible>!String.IsEmpty(Window.Property(Mosaic.Face3.Photo))</visible>
+            </control>
+            <control type="image" id="1032">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face3.Icon)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
+            <control type="image" id="2030">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face3.CropIcon)]</texture>
+                <aspectratio aligny="top">scale</aspectratio>
+            </control>
+            <control type="image" id="2032">
+                <left>14</left>
+                <top>18</top>
+                <width>5</width>
+                <height>22</height>
+                <texture>$INFO[Window.Property(Mosaic.Face3.Ink)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
             <control type="label" id="1031">
                 <left>28</left>
@@ -460,14 +629,6 @@
                 <label>$INFO[Window.Property(Mosaic.Face3.Section)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
-            </control>
-            <control type="image" id="1032">
-                <left>342</left>
-                <top>17</top>
-                <width>48</width>
-                <height>48</height>
-                <texture>$INFO[Window.Property(Mosaic.Face3.Icon)]</texture>
-                <aspectratio>keep</aspectratio>
             </control>
             <control type="label" id="1033">
                 <left>28</left>
@@ -488,6 +649,23 @@
                 <label>$INFO[Window.Property(Mosaic.Face3.Preview)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
+            </control>
+            <control type="image" id="2033">
+                <left>28</left>
+                <top>138</top>
+                <width>361</width>
+                <height>6</height>
+                <texture>mosaic-rule.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face3.Track))</visible>
+            </control>
+            <control type="image" id="2034">
+                <left>28</left>
+                <top>138</top>
+                <width>1</width>
+                <height>6</height>
+                <texture>$INFO[Window.Property(Mosaic.Face3.Meter)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
         </control>
         <control type="group" id="504">
@@ -512,14 +690,45 @@
                 <texture>$INFO[Window.Property(Mosaic.Face4.Photo)]</texture>
                 <aspectratio>scale</aspectratio>
             </control>
+            <control type="image" id="2041">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face4.FitPhoto)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
             <control type="image" id="1047">
                 <left>0</left>
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture>mosaic-shade.png</texture>
+                <texture>$INFO[Window.Property(Mosaic.Face4.Shade)]</texture>
                 <aspectratio>stretch</aspectratio>
-                <visible>!String.IsEmpty(Window.Property(Mosaic.Face4.Photo))</visible>
+            </control>
+            <control type="image" id="1042">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face4.Icon)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
+            <control type="image" id="2040">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face4.CropIcon)]</texture>
+                <aspectratio aligny="top">scale</aspectratio>
+            </control>
+            <control type="image" id="2042">
+                <left>14</left>
+                <top>18</top>
+                <width>5</width>
+                <height>22</height>
+                <texture>$INFO[Window.Property(Mosaic.Face4.Ink)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
             <control type="label" id="1041">
                 <left>28</left>
@@ -530,14 +739,6 @@
                 <label>$INFO[Window.Property(Mosaic.Face4.Section)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
-            </control>
-            <control type="image" id="1042">
-                <left>342</left>
-                <top>17</top>
-                <width>48</width>
-                <height>48</height>
-                <texture>$INFO[Window.Property(Mosaic.Face4.Icon)]</texture>
-                <aspectratio>keep</aspectratio>
             </control>
             <control type="label" id="1043">
                 <left>28</left>
@@ -558,6 +759,23 @@
                 <label>$INFO[Window.Property(Mosaic.Face4.Preview)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
+            </control>
+            <control type="image" id="2043">
+                <left>28</left>
+                <top>138</top>
+                <width>361</width>
+                <height>6</height>
+                <texture>mosaic-rule.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face4.Track))</visible>
+            </control>
+            <control type="image" id="2044">
+                <left>28</left>
+                <top>138</top>
+                <width>1</width>
+                <height>6</height>
+                <texture>$INFO[Window.Property(Mosaic.Face4.Meter)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
         </control>
         <control type="group" id="505">
@@ -582,14 +800,45 @@
                 <texture>$INFO[Window.Property(Mosaic.Face5.Photo)]</texture>
                 <aspectratio>scale</aspectratio>
             </control>
+            <control type="image" id="2051">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face5.FitPhoto)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
             <control type="image" id="1057">
                 <left>0</left>
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture>mosaic-shade.png</texture>
+                <texture>$INFO[Window.Property(Mosaic.Face5.Shade)]</texture>
                 <aspectratio>stretch</aspectratio>
-                <visible>!String.IsEmpty(Window.Property(Mosaic.Face5.Photo))</visible>
+            </control>
+            <control type="image" id="1052">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face5.Icon)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
+            <control type="image" id="2050">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face5.CropIcon)]</texture>
+                <aspectratio aligny="top">scale</aspectratio>
+            </control>
+            <control type="image" id="2052">
+                <left>14</left>
+                <top>18</top>
+                <width>5</width>
+                <height>22</height>
+                <texture>$INFO[Window.Property(Mosaic.Face5.Ink)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
             <control type="label" id="1051">
                 <left>28</left>
@@ -600,14 +849,6 @@
                 <label>$INFO[Window.Property(Mosaic.Face5.Section)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
-            </control>
-            <control type="image" id="1052">
-                <left>342</left>
-                <top>17</top>
-                <width>48</width>
-                <height>48</height>
-                <texture>$INFO[Window.Property(Mosaic.Face5.Icon)]</texture>
-                <aspectratio>keep</aspectratio>
             </control>
             <control type="label" id="1053">
                 <left>28</left>
@@ -628,6 +869,23 @@
                 <label>$INFO[Window.Property(Mosaic.Face5.Preview)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
+            </control>
+            <control type="image" id="2053">
+                <left>28</left>
+                <top>138</top>
+                <width>361</width>
+                <height>6</height>
+                <texture>mosaic-rule.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face5.Track))</visible>
+            </control>
+            <control type="image" id="2054">
+                <left>28</left>
+                <top>138</top>
+                <width>1</width>
+                <height>6</height>
+                <texture>$INFO[Window.Property(Mosaic.Face5.Meter)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
         </control>
         <control type="group" id="506">
@@ -652,14 +910,45 @@
                 <texture>$INFO[Window.Property(Mosaic.Face6.Photo)]</texture>
                 <aspectratio>scale</aspectratio>
             </control>
+            <control type="image" id="2061">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face6.FitPhoto)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
             <control type="image" id="1067">
                 <left>0</left>
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture>mosaic-shade.png</texture>
+                <texture>$INFO[Window.Property(Mosaic.Face6.Shade)]</texture>
                 <aspectratio>stretch</aspectratio>
-                <visible>!String.IsEmpty(Window.Property(Mosaic.Face6.Photo))</visible>
+            </control>
+            <control type="image" id="1062">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face6.Icon)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
+            <control type="image" id="2060">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face6.CropIcon)]</texture>
+                <aspectratio aligny="top">scale</aspectratio>
+            </control>
+            <control type="image" id="2062">
+                <left>14</left>
+                <top>18</top>
+                <width>5</width>
+                <height>22</height>
+                <texture>$INFO[Window.Property(Mosaic.Face6.Ink)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
             <control type="label" id="1061">
                 <left>28</left>
@@ -670,14 +959,6 @@
                 <label>$INFO[Window.Property(Mosaic.Face6.Section)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
-            </control>
-            <control type="image" id="1062">
-                <left>342</left>
-                <top>17</top>
-                <width>48</width>
-                <height>48</height>
-                <texture>$INFO[Window.Property(Mosaic.Face6.Icon)]</texture>
-                <aspectratio>keep</aspectratio>
             </control>
             <control type="label" id="1063">
                 <left>28</left>
@@ -698,6 +979,23 @@
                 <label>$INFO[Window.Property(Mosaic.Face6.Preview)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
+            </control>
+            <control type="image" id="2063">
+                <left>28</left>
+                <top>138</top>
+                <width>361</width>
+                <height>6</height>
+                <texture>mosaic-rule.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face6.Track))</visible>
+            </control>
+            <control type="image" id="2064">
+                <left>28</left>
+                <top>138</top>
+                <width>1</width>
+                <height>6</height>
+                <texture>$INFO[Window.Property(Mosaic.Face6.Meter)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
         </control>
         <control type="group" id="507">
@@ -722,14 +1020,45 @@
                 <texture>$INFO[Window.Property(Mosaic.Face7.Photo)]</texture>
                 <aspectratio>scale</aspectratio>
             </control>
+            <control type="image" id="2071">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face7.FitPhoto)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
             <control type="image" id="1077">
                 <left>0</left>
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture>mosaic-shade.png</texture>
+                <texture>$INFO[Window.Property(Mosaic.Face7.Shade)]</texture>
                 <aspectratio>stretch</aspectratio>
-                <visible>!String.IsEmpty(Window.Property(Mosaic.Face7.Photo))</visible>
+            </control>
+            <control type="image" id="1072">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face7.Icon)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
+            <control type="image" id="2070">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face7.CropIcon)]</texture>
+                <aspectratio aligny="top">scale</aspectratio>
+            </control>
+            <control type="image" id="2072">
+                <left>14</left>
+                <top>18</top>
+                <width>5</width>
+                <height>22</height>
+                <texture>$INFO[Window.Property(Mosaic.Face7.Ink)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
             <control type="label" id="1071">
                 <left>28</left>
@@ -740,14 +1069,6 @@
                 <label>$INFO[Window.Property(Mosaic.Face7.Section)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
-            </control>
-            <control type="image" id="1072">
-                <left>342</left>
-                <top>17</top>
-                <width>48</width>
-                <height>48</height>
-                <texture>$INFO[Window.Property(Mosaic.Face7.Icon)]</texture>
-                <aspectratio>keep</aspectratio>
             </control>
             <control type="label" id="1073">
                 <left>28</left>
@@ -768,6 +1089,23 @@
                 <label>$INFO[Window.Property(Mosaic.Face7.Preview)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
+            </control>
+            <control type="image" id="2073">
+                <left>28</left>
+                <top>138</top>
+                <width>361</width>
+                <height>6</height>
+                <texture>mosaic-rule.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face7.Track))</visible>
+            </control>
+            <control type="image" id="2074">
+                <left>28</left>
+                <top>138</top>
+                <width>1</width>
+                <height>6</height>
+                <texture>$INFO[Window.Property(Mosaic.Face7.Meter)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
         </control>
         <control type="group" id="508">
@@ -792,14 +1130,45 @@
                 <texture>$INFO[Window.Property(Mosaic.Face8.Photo)]</texture>
                 <aspectratio>scale</aspectratio>
             </control>
+            <control type="image" id="2081">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face8.FitPhoto)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
             <control type="image" id="1087">
                 <left>0</left>
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture>mosaic-shade.png</texture>
+                <texture>$INFO[Window.Property(Mosaic.Face8.Shade)]</texture>
                 <aspectratio>stretch</aspectratio>
-                <visible>!String.IsEmpty(Window.Property(Mosaic.Face8.Photo))</visible>
+            </control>
+            <control type="image" id="1082">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face8.Icon)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
+            <control type="image" id="2080">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face8.CropIcon)]</texture>
+                <aspectratio aligny="top">scale</aspectratio>
+            </control>
+            <control type="image" id="2082">
+                <left>14</left>
+                <top>18</top>
+                <width>5</width>
+                <height>22</height>
+                <texture>$INFO[Window.Property(Mosaic.Face8.Ink)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
             <control type="label" id="1081">
                 <left>28</left>
@@ -810,14 +1179,6 @@
                 <label>$INFO[Window.Property(Mosaic.Face8.Section)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
-            </control>
-            <control type="image" id="1082">
-                <left>342</left>
-                <top>17</top>
-                <width>48</width>
-                <height>48</height>
-                <texture>$INFO[Window.Property(Mosaic.Face8.Icon)]</texture>
-                <aspectratio>keep</aspectratio>
             </control>
             <control type="label" id="1083">
                 <left>28</left>
@@ -838,6 +1199,23 @@
                 <label>$INFO[Window.Property(Mosaic.Face8.Preview)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
+            </control>
+            <control type="image" id="2083">
+                <left>28</left>
+                <top>138</top>
+                <width>361</width>
+                <height>6</height>
+                <texture>mosaic-rule.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face8.Track))</visible>
+            </control>
+            <control type="image" id="2084">
+                <left>28</left>
+                <top>138</top>
+                <width>1</width>
+                <height>6</height>
+                <texture>$INFO[Window.Property(Mosaic.Face8.Meter)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
         </control>
         <control type="group" id="509">
@@ -862,14 +1240,45 @@
                 <texture>$INFO[Window.Property(Mosaic.Face9.Photo)]</texture>
                 <aspectratio>scale</aspectratio>
             </control>
+            <control type="image" id="2091">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face9.FitPhoto)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
             <control type="image" id="1097">
                 <left>0</left>
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture>mosaic-shade.png</texture>
+                <texture>$INFO[Window.Property(Mosaic.Face9.Shade)]</texture>
                 <aspectratio>stretch</aspectratio>
-                <visible>!String.IsEmpty(Window.Property(Mosaic.Face9.Photo))</visible>
+            </control>
+            <control type="image" id="1092">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face9.Icon)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
+            <control type="image" id="2090">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face9.CropIcon)]</texture>
+                <aspectratio aligny="top">scale</aspectratio>
+            </control>
+            <control type="image" id="2092">
+                <left>14</left>
+                <top>18</top>
+                <width>5</width>
+                <height>22</height>
+                <texture>$INFO[Window.Property(Mosaic.Face9.Ink)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
             <control type="label" id="1091">
                 <left>28</left>
@@ -880,14 +1289,6 @@
                 <label>$INFO[Window.Property(Mosaic.Face9.Section)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
-            </control>
-            <control type="image" id="1092">
-                <left>342</left>
-                <top>17</top>
-                <width>48</width>
-                <height>48</height>
-                <texture>$INFO[Window.Property(Mosaic.Face9.Icon)]</texture>
-                <aspectratio>keep</aspectratio>
             </control>
             <control type="label" id="1093">
                 <left>28</left>
@@ -908,6 +1309,23 @@
                 <label>$INFO[Window.Property(Mosaic.Face9.Preview)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
+            </control>
+            <control type="image" id="2093">
+                <left>28</left>
+                <top>138</top>
+                <width>361</width>
+                <height>6</height>
+                <texture>mosaic-rule.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face9.Track))</visible>
+            </control>
+            <control type="image" id="2094">
+                <left>28</left>
+                <top>138</top>
+                <width>1</width>
+                <height>6</height>
+                <texture>$INFO[Window.Property(Mosaic.Face9.Meter)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
         </control>
         <control type="group" id="510">
@@ -932,14 +1350,45 @@
                 <texture>$INFO[Window.Property(Mosaic.Face10.Photo)]</texture>
                 <aspectratio>scale</aspectratio>
             </control>
+            <control type="image" id="2101">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face10.FitPhoto)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
             <control type="image" id="1107">
                 <left>0</left>
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture>mosaic-shade.png</texture>
+                <texture>$INFO[Window.Property(Mosaic.Face10.Shade)]</texture>
                 <aspectratio>stretch</aspectratio>
-                <visible>!String.IsEmpty(Window.Property(Mosaic.Face10.Photo))</visible>
+            </control>
+            <control type="image" id="1102">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face10.Icon)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
+            <control type="image" id="2100">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face10.CropIcon)]</texture>
+                <aspectratio aligny="top">scale</aspectratio>
+            </control>
+            <control type="image" id="2102">
+                <left>14</left>
+                <top>18</top>
+                <width>5</width>
+                <height>22</height>
+                <texture>$INFO[Window.Property(Mosaic.Face10.Ink)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
             <control type="label" id="1101">
                 <left>28</left>
@@ -950,14 +1399,6 @@
                 <label>$INFO[Window.Property(Mosaic.Face10.Section)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
-            </control>
-            <control type="image" id="1102">
-                <left>342</left>
-                <top>17</top>
-                <width>48</width>
-                <height>48</height>
-                <texture>$INFO[Window.Property(Mosaic.Face10.Icon)]</texture>
-                <aspectratio>keep</aspectratio>
             </control>
             <control type="label" id="1103">
                 <left>28</left>
@@ -978,6 +1419,23 @@
                 <label>$INFO[Window.Property(Mosaic.Face10.Preview)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
+            </control>
+            <control type="image" id="2103">
+                <left>28</left>
+                <top>138</top>
+                <width>361</width>
+                <height>6</height>
+                <texture>mosaic-rule.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face10.Track))</visible>
+            </control>
+            <control type="image" id="2104">
+                <left>28</left>
+                <top>138</top>
+                <width>1</width>
+                <height>6</height>
+                <texture>$INFO[Window.Property(Mosaic.Face10.Meter)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
         </control>
         <control type="group" id="511">
@@ -1002,14 +1460,45 @@
                 <texture>$INFO[Window.Property(Mosaic.Face11.Photo)]</texture>
                 <aspectratio>scale</aspectratio>
             </control>
+            <control type="image" id="2111">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face11.FitPhoto)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
             <control type="image" id="1117">
                 <left>0</left>
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture>mosaic-shade.png</texture>
+                <texture>$INFO[Window.Property(Mosaic.Face11.Shade)]</texture>
                 <aspectratio>stretch</aspectratio>
-                <visible>!String.IsEmpty(Window.Property(Mosaic.Face11.Photo))</visible>
+            </control>
+            <control type="image" id="1112">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face11.Icon)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
+            <control type="image" id="2110">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face11.CropIcon)]</texture>
+                <aspectratio aligny="top">scale</aspectratio>
+            </control>
+            <control type="image" id="2112">
+                <left>14</left>
+                <top>18</top>
+                <width>5</width>
+                <height>22</height>
+                <texture>$INFO[Window.Property(Mosaic.Face11.Ink)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
             <control type="label" id="1111">
                 <left>28</left>
@@ -1020,14 +1509,6 @@
                 <label>$INFO[Window.Property(Mosaic.Face11.Section)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
-            </control>
-            <control type="image" id="1112">
-                <left>342</left>
-                <top>17</top>
-                <width>48</width>
-                <height>48</height>
-                <texture>$INFO[Window.Property(Mosaic.Face11.Icon)]</texture>
-                <aspectratio>keep</aspectratio>
             </control>
             <control type="label" id="1113">
                 <left>28</left>
@@ -1048,6 +1529,23 @@
                 <label>$INFO[Window.Property(Mosaic.Face11.Preview)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
+            </control>
+            <control type="image" id="2113">
+                <left>28</left>
+                <top>138</top>
+                <width>361</width>
+                <height>6</height>
+                <texture>mosaic-rule.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face11.Track))</visible>
+            </control>
+            <control type="image" id="2114">
+                <left>28</left>
+                <top>138</top>
+                <width>1</width>
+                <height>6</height>
+                <texture>$INFO[Window.Property(Mosaic.Face11.Meter)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
         </control>
         <control type="group" id="512">
@@ -1072,14 +1570,45 @@
                 <texture>$INFO[Window.Property(Mosaic.Face12.Photo)]</texture>
                 <aspectratio>scale</aspectratio>
             </control>
+            <control type="image" id="2121">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face12.FitPhoto)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
             <control type="image" id="1127">
                 <left>0</left>
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture>mosaic-shade.png</texture>
+                <texture>$INFO[Window.Property(Mosaic.Face12.Shade)]</texture>
                 <aspectratio>stretch</aspectratio>
-                <visible>!String.IsEmpty(Window.Property(Mosaic.Face12.Photo))</visible>
+            </control>
+            <control type="image" id="1122">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face12.Icon)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
+            <control type="image" id="2120">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face12.CropIcon)]</texture>
+                <aspectratio aligny="top">scale</aspectratio>
+            </control>
+            <control type="image" id="2122">
+                <left>14</left>
+                <top>18</top>
+                <width>5</width>
+                <height>22</height>
+                <texture>$INFO[Window.Property(Mosaic.Face12.Ink)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
             <control type="label" id="1121">
                 <left>28</left>
@@ -1090,14 +1619,6 @@
                 <label>$INFO[Window.Property(Mosaic.Face12.Section)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
-            </control>
-            <control type="image" id="1122">
-                <left>342</left>
-                <top>17</top>
-                <width>48</width>
-                <height>48</height>
-                <texture>$INFO[Window.Property(Mosaic.Face12.Icon)]</texture>
-                <aspectratio>keep</aspectratio>
             </control>
             <control type="label" id="1123">
                 <left>28</left>
@@ -1118,6 +1639,23 @@
                 <label>$INFO[Window.Property(Mosaic.Face12.Preview)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
+            </control>
+            <control type="image" id="2123">
+                <left>28</left>
+                <top>138</top>
+                <width>361</width>
+                <height>6</height>
+                <texture>mosaic-rule.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face12.Track))</visible>
+            </control>
+            <control type="image" id="2124">
+                <left>28</left>
+                <top>138</top>
+                <width>1</width>
+                <height>6</height>
+                <texture>$INFO[Window.Property(Mosaic.Face12.Meter)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
         </control>
         <control type="group" id="513">
@@ -1142,14 +1680,45 @@
                 <texture>$INFO[Window.Property(Mosaic.Face13.Photo)]</texture>
                 <aspectratio>scale</aspectratio>
             </control>
+            <control type="image" id="2131">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face13.FitPhoto)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
             <control type="image" id="1137">
                 <left>0</left>
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture>mosaic-shade.png</texture>
+                <texture>$INFO[Window.Property(Mosaic.Face13.Shade)]</texture>
                 <aspectratio>stretch</aspectratio>
-                <visible>!String.IsEmpty(Window.Property(Mosaic.Face13.Photo))</visible>
+            </control>
+            <control type="image" id="1132">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face13.Icon)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
+            <control type="image" id="2130">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face13.CropIcon)]</texture>
+                <aspectratio aligny="top">scale</aspectratio>
+            </control>
+            <control type="image" id="2132">
+                <left>14</left>
+                <top>18</top>
+                <width>5</width>
+                <height>22</height>
+                <texture>$INFO[Window.Property(Mosaic.Face13.Ink)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
             <control type="label" id="1131">
                 <left>28</left>
@@ -1160,14 +1729,6 @@
                 <label>$INFO[Window.Property(Mosaic.Face13.Section)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
-            </control>
-            <control type="image" id="1132">
-                <left>342</left>
-                <top>17</top>
-                <width>48</width>
-                <height>48</height>
-                <texture>$INFO[Window.Property(Mosaic.Face13.Icon)]</texture>
-                <aspectratio>keep</aspectratio>
             </control>
             <control type="label" id="1133">
                 <left>28</left>
@@ -1188,6 +1749,23 @@
                 <label>$INFO[Window.Property(Mosaic.Face13.Preview)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
+            </control>
+            <control type="image" id="2133">
+                <left>28</left>
+                <top>138</top>
+                <width>361</width>
+                <height>6</height>
+                <texture>mosaic-rule.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face13.Track))</visible>
+            </control>
+            <control type="image" id="2134">
+                <left>28</left>
+                <top>138</top>
+                <width>1</width>
+                <height>6</height>
+                <texture>$INFO[Window.Property(Mosaic.Face13.Meter)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
         </control>
         <control type="group" id="514">
@@ -1212,14 +1790,45 @@
                 <texture>$INFO[Window.Property(Mosaic.Face14.Photo)]</texture>
                 <aspectratio>scale</aspectratio>
             </control>
+            <control type="image" id="2141">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face14.FitPhoto)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
             <control type="image" id="1147">
                 <left>0</left>
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture>mosaic-shade.png</texture>
+                <texture>$INFO[Window.Property(Mosaic.Face14.Shade)]</texture>
                 <aspectratio>stretch</aspectratio>
-                <visible>!String.IsEmpty(Window.Property(Mosaic.Face14.Photo))</visible>
+            </control>
+            <control type="image" id="1142">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face14.Icon)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
+            <control type="image" id="2140">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face14.CropIcon)]</texture>
+                <aspectratio aligny="top">scale</aspectratio>
+            </control>
+            <control type="image" id="2142">
+                <left>14</left>
+                <top>18</top>
+                <width>5</width>
+                <height>22</height>
+                <texture>$INFO[Window.Property(Mosaic.Face14.Ink)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
             <control type="label" id="1141">
                 <left>28</left>
@@ -1230,14 +1839,6 @@
                 <label>$INFO[Window.Property(Mosaic.Face14.Section)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
-            </control>
-            <control type="image" id="1142">
-                <left>342</left>
-                <top>17</top>
-                <width>48</width>
-                <height>48</height>
-                <texture>$INFO[Window.Property(Mosaic.Face14.Icon)]</texture>
-                <aspectratio>keep</aspectratio>
             </control>
             <control type="label" id="1143">
                 <left>28</left>
@@ -1258,6 +1859,23 @@
                 <label>$INFO[Window.Property(Mosaic.Face14.Preview)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
+            </control>
+            <control type="image" id="2143">
+                <left>28</left>
+                <top>138</top>
+                <width>361</width>
+                <height>6</height>
+                <texture>mosaic-rule.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face14.Track))</visible>
+            </control>
+            <control type="image" id="2144">
+                <left>28</left>
+                <top>138</top>
+                <width>1</width>
+                <height>6</height>
+                <texture>$INFO[Window.Property(Mosaic.Face14.Meter)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
         </control>
         <control type="group" id="515">
@@ -1282,14 +1900,45 @@
                 <texture>$INFO[Window.Property(Mosaic.Face15.Photo)]</texture>
                 <aspectratio>scale</aspectratio>
             </control>
+            <control type="image" id="2151">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Face15.FitPhoto)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
             <control type="image" id="1157">
                 <left>0</left>
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture>mosaic-shade.png</texture>
+                <texture>$INFO[Window.Property(Mosaic.Face15.Shade)]</texture>
                 <aspectratio>stretch</aspectratio>
-                <visible>!String.IsEmpty(Window.Property(Mosaic.Face15.Photo))</visible>
+            </control>
+            <control type="image" id="1152">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face15.Icon)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
+            <control type="image" id="2150">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Face15.CropIcon)]</texture>
+                <aspectratio aligny="top">scale</aspectratio>
+            </control>
+            <control type="image" id="2152">
+                <left>14</left>
+                <top>18</top>
+                <width>5</width>
+                <height>22</height>
+                <texture>$INFO[Window.Property(Mosaic.Face15.Ink)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
             <control type="label" id="1151">
                 <left>28</left>
@@ -1300,14 +1949,6 @@
                 <label>$INFO[Window.Property(Mosaic.Face15.Section)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
-            </control>
-            <control type="image" id="1152">
-                <left>342</left>
-                <top>17</top>
-                <width>48</width>
-                <height>48</height>
-                <texture>$INFO[Window.Property(Mosaic.Face15.Icon)]</texture>
-                <aspectratio>keep</aspectratio>
             </control>
             <control type="label" id="1153">
                 <left>28</left>
@@ -1328,6 +1969,23 @@
                 <label>$INFO[Window.Property(Mosaic.Face15.Preview)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
+            </control>
+            <control type="image" id="2153">
+                <left>28</left>
+                <top>138</top>
+                <width>361</width>
+                <height>6</height>
+                <texture>mosaic-rule.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Face15.Track))</visible>
+            </control>
+            <control type="image" id="2154">
+                <left>28</left>
+                <top>138</top>
+                <width>1</width>
+                <height>6</height>
+                <texture>$INFO[Window.Property(Mosaic.Face15.Meter)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
         </control>
         <control type="group" id="520">
@@ -1352,14 +2010,45 @@
                 <texture>$INFO[Window.Property(Mosaic.Front.Photo)]</texture>
                 <aspectratio>scale</aspectratio>
             </control>
+            <control type="image" id="2201">
+                <left>0</left>
+                <top>0</top>
+                <width>417</width>
+                <height>158</height>
+                <texture>$INFO[Window.Property(Mosaic.Front.FitPhoto)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
             <control type="image" id="1207">
                 <left>0</left>
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture>mosaic-shade.png</texture>
+                <texture>$INFO[Window.Property(Mosaic.Front.Shade)]</texture>
                 <aspectratio>stretch</aspectratio>
-                <visible>!String.IsEmpty(Window.Property(Mosaic.Front.Photo))</visible>
+            </control>
+            <control type="image" id="1202">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Front.Icon)]</texture>
+                <aspectratio>keep</aspectratio>
+            </control>
+            <control type="image" id="2200">
+                <left>342</left>
+                <top>17</top>
+                <width>48</width>
+                <height>48</height>
+                <texture>$INFO[Window.Property(Mosaic.Front.CropIcon)]</texture>
+                <aspectratio aligny="top">scale</aspectratio>
+            </control>
+            <control type="image" id="2202">
+                <left>14</left>
+                <top>18</top>
+                <width>5</width>
+                <height>22</height>
+                <texture>$INFO[Window.Property(Mosaic.Front.Ink)]</texture>
+                <aspectratio>stretch</aspectratio>
             </control>
             <control type="label" id="1201">
                 <left>28</left>
@@ -1370,14 +2059,6 @@
                 <label>$INFO[Window.Property(Mosaic.Front.Section)]</label>
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
-            </control>
-            <control type="image" id="1202">
-                <left>342</left>
-                <top>17</top>
-                <width>48</width>
-                <height>48</height>
-                <texture>$INFO[Window.Property(Mosaic.Front.Icon)]</texture>
-                <aspectratio>keep</aspectratio>
             </control>
             <control type="label" id="1203">
                 <left>28</left>
@@ -1399,12 +2080,29 @@
                 <textcolor>FFBDCFD5</textcolor>
                 <aligny>center</aligny>
             </control>
+            <control type="image" id="2203">
+                <left>28</left>
+                <top>138</top>
+                <width>361</width>
+                <height>6</height>
+                <texture>mosaic-rule.png</texture>
+                <aspectratio>stretch</aspectratio>
+                <visible>!String.IsEmpty(Window.Property(Mosaic.Front.Track))</visible>
+            </control>
+            <control type="image" id="2204">
+                <left>28</left>
+                <top>138</top>
+                <width>1</width>
+                <height>6</height>
+                <texture>$INFO[Window.Property(Mosaic.Front.Meter)]</texture>
+                <aspectratio>stretch</aspectratio>
+            </control>
             <control type="image" id="1208">
                 <left>0</left>
                 <top>0</top>
                 <width>417</width>
                 <height>158</height>
-                <texture border="22">mosaic-outline.png</texture>
+                <texture border="22">$INFO[Window.Property(Mosaic.Front.Rim)]</texture>
                 <aspectratio>stretch</aspectratio>
             </control>
             <control type="image" id="1204">

@@ -184,13 +184,71 @@ class MotionTests(unittest.TestCase):
         self.remote('select')
         self.assertEqual([p.id for p in self.store.load()[0].pages], [new])
 
+    def test_live_page_theme_can_cancel_save_and_reset_without_replacing_layout_or_masks(self):
+        key = instance_id()
+        spec = {'content': {'kind': 'movie', 'title': 'Night sky', 'year': 2020}, 'action': 'info',
+                'appearance': {'preset': 'portrait', 'accent': 'ice', 'art': 'none'}}
+        origin = Page('home', 'Library', GridState((Tile('movies', 0, 0, 2, 1), Tile(key, 2, 0, 1, 2))),
+                      {key: spec}, {'shade': 'soft'}, {'metadata': False}, key)
+        CanvasStore(self.profile).save(Book((origin,), origin.id))
+        self.services.describe.return_value = SimpleNamespace(title='Night sky', section='MOVIE', detail='2020', art='')
+        ui = self.start()
+        before = self.store.path.read_bytes()
+        self.toolbar(r.EDIT)
+        for title in ('Cinema', 'Minimalist', 'Music', 'Science fiction', 'Classic'):
+            self.toolbar(r.CANVAS_MENU, 'Page theme', title)
+            self.assertTrue(ui.grid.pending)
+            self.assertEqual(self.window.props['Mosaic.Mode'], 'PREVIEW')
+            self.assertEqual(ui.grid.page.background, {**origin.background, 'scene': title.lower().replace(' ', '-')})
+            self.assertEqual(self.window.props['Mosaic.Front.Icon'], '')
+            self.assertTrue(self.window.props['Mosaic.Front.Rim'].endswith('outline-ice.png'))
+            self.assertEqual(self.store.path.read_bytes(), before)
+            self.remote('back')
+            self.assertEqual(ui.grid.page, origin)
+        self.toolbar(r.CANVAS_MENU, 'Page theme', 'Music')
+        self.remote('select')
+        saved = self.store.load()[0].page
+        self.assertEqual((saved.specs, saved.grid, saved.defaults, saved.focus),
+                         (origin.specs, origin.grid, origin.defaults, origin.focus))
+        self.toolbar(r.CANVAS_MENU, 'Page theme', 'Reset theme')
+        self.remote('select')
+        self.assertEqual(self.store.path.read_bytes(), before)
+
+    def test_focus_art_debounces_on_existing_tick_without_probes_or_provider_refresh(self):
+        keys = [instance_id(), instance_id()]
+        uri = 'resource://resource.images.canvas/fallback.jpg'
+        refs = [{'content': {'kind': 'movie', 'title': t}, 'action': 'info', 'appearance': {}} for t in ('A', 'B')]
+        page = Page('home', 'Films', GridState((Tile(keys[0], 0, 0), Tile(keys[1], 1, 0), Tile('music', 2, 0))),
+                    dict(zip(keys, refs)), {'mode': 'focused', 'pack': uri}, focus=keys[0])
+        CanvasStore(self.profile).save(Book((page,), page.id))
+        self.services.describe.side_effect = lambda ref: SimpleNamespace(title=ref['title'], section='', art='',
+                                                    detail='', fanart='/media/'+ref['title']+'.jpg')
+        ui = self.start()
+        props = self.window.props
+        self.clock.return_value = 0.09
+        self.remote('right')
+        self.clock.return_value = 0.13
+        self.remote('left')
+        ui.tick(0.27)  # neither intermediate A nor B was loaded
+        self.assertFalse(props.get('Mosaic.FocusArt'))
+        ui.tick(0.30)
+        self.assertEqual(props['Mosaic.FocusArt'], '/media/A.jpg')
+        self.clock.return_value = 0.4
+        self.remote('right', 'right')  # no fanart for the music shortcut
+        ui.tick(0.54)
+        self.assertEqual(props['Mosaic.FocusArt'], '/media/A.jpg')
+        ui.tick(0.57)
+        self.assertEqual((props['Mosaic.FocusArt'], props['Mosaic.Backdrop']), ('', uri))
+        self.services.available.assert_called_once_with(uri)
+        self.assertEqual(self.services.describe.call_count, 2)
+
     def test_content_action_and_appearance_confirm_independently(self):
         ref = {'kind': 'movie', 'title': 'A film', 'year': 2024, 'unique': {'imdb': 'tt123'}}
         uri = 'resource://resource.images.skinbackgrounds.titanium/settings.jpg'
         self.services.choices.return_value = [('A film (2024)', ref)]
         self.services.describe.return_value = SimpleNamespace(title='A film', section='MOVIE', detail='2024',
                                                              art='image://cover', fanart='image://fanart')
-        self.services.resources.return_value = [('Titanium', uri)]
+        self.services.pick_resource.return_value = uri
         ui = self.start(GridState(()))
         self.remote('select')
         self.toolbar(r.TILE_MENU, 'Add content tile', 'Movie', 'A film (2024)')
@@ -203,10 +261,10 @@ class MotionTests(unittest.TestCase):
         self.remote('back')
         self.assertEqual(self.window.props['Mosaic.Front.Photo'], '')
         self.assertEqual(self.store.path.read_bytes(), first)
-        self.toolbar(r.TILE_MENU, 'Change appearance', 'A film', 'Resource image', 'Titanium')
+        self.toolbar(r.TILE_MENU, 'Change appearance', 'A film', 'Resource image')
         self.remote('select')
         self.assertEqual(self.window.props['Mosaic.Front.Photo'], uri)
-        self.toolbar(r.CANVAS_MENU, 'Page background', 'Resource image', 'Titanium')
+        self.toolbar(r.CANVAS_MENU, 'Page background', 'Resource image')
         self.assertEqual(self.window.props['Mosaic.Backdrop'], uri)
         self.remote('back')
         self.assertEqual(self.window.props['Mosaic.Backdrop'], '')

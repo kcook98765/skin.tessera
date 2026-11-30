@@ -4,6 +4,7 @@ From the repository root: python3 tests/build_visuals.py
 """
 
 from pathlib import Path
+from math import hypot, sin
 import sys
 from xml.etree import ElementTree as ET
 
@@ -12,7 +13,8 @@ from PIL import Image, ImageDraw
 RES = Path(__file__).resolve().parents[1] / "script.mosaic.layout" / "resources"
 sys.path.insert(0, str(RES.parent))
 from resources.lib.renderer import (CANVAS_MENU, EDIT, FACE, FIRST, FRONT, H, KEYS, PROXY,
-                                    REDUCE, RESIZE, SLOTS, TILE_MENU, UNDO, W, X, Y)
+                                    REDUCE, RESIZE, SLOTS, TILE_MENU, UNDO, W, X, Y, child_ids)
+from resources.lib.styles import ACCENTS
 SKIN = RES / "skins" / "Default"
 MEDIA = SKIN / "media"
 PALE = "FFF3F5F2"
@@ -140,8 +142,43 @@ def artwork():
     logo.save(MEDIA / "mosaic-mark.png")
     icon = Image.new("RGB", (512, 512), "#17232e")
     mark(icon, 98, 98, 315)
-    icon.save(RES / "icon.png")
+    icon_path = RES / 'icon.png'
+    if icon_path.is_file():
+        with Image.open(icon_path) as existing:
+            icon_changed = existing.mode != icon.mode or existing.size != icon.size or existing.tobytes() != icon.tobytes()
+    else:
+        icon_changed = True
+    if icon_changed:
+        icon.save(icon_path)
     icons()
+
+
+def style_artwork():
+    """A low-frequency motif, mostly on the right, behind large TV typography."""
+    for scene, rgb in [('cinema', (106, 65, 35)), ('minimalist', (60, 69, 78)),
+                       ('music', (99, 49, 88)), ('science-fiction', (31, 91, 100))]:
+        back = Image.new('RGB', (480, 270))
+        pixels = back.load()
+        for y in range(back.height):
+            for x in range(back.width):
+                u, v = x/480, y/270
+                radius = hypot((u-0.91)*1.78, v-0.26)
+                glow = max(0, 1-radius/1.75)
+                if scene == 'cinema':  # broad diagonal bands of projection light
+                    detail = max(0, 1-abs(u + v*0.35 - 1)*5)**2
+                elif scene == 'music':  # record grooves
+                    detail = (0.5 + 0.5*sin(radius*68))**3 * glow
+                elif scene == 'science-fiction':  # orbital arcs
+                    detail = max(0, 1-min(abs(radius-r) for r in (0.33, 0.62, 0.83))*80)
+                else:
+                    detail = max(0, 1-abs(u-v*0.22-0.76)*14)
+                pixels[x, y] = tuple(round(8+c*(0.16 + 0.50*glow + 0.15*detail)) for c in rgb)
+        back.save(MEDIA / ('mosaic-scene-'+scene+'.png'))
+    for name, ink in ACCENTS.items():
+        Image.new('RGB', (2, 2), ink).save(MEDIA / ('mosaic-ink-'+name+'.png'))
+        if name != 'mint':
+            rounded('mosaic-outline-'+name+'.png', None, ink, 5)
+    Image.new('RGBA', (2, 2), (10, 17, 26, 100)).save(MEDIA / 'mosaic-shade-soft.png')
 
 
 def tag(parent, name, value, **attrs):
@@ -165,10 +202,10 @@ def label(parent, x, y, w, h, text, font, color, id_=None):
         tag(node, name, val)
 
 
-def image(parent, x, y, w, h, source, border=None, id_=None):
+def image(parent, x, y, w, h, source, border=None, id_=None, aspect='stretch'):
     node = control(parent, "image", x, y, w, h, id_)
     tag(node, "texture", source, **({"border": border} if border else {}))
-    tag(node, "aspectratio", "stretch")
+    tag(node, "aspectratio", aspect)
     return node
 
 
@@ -197,19 +234,25 @@ def face(controls, group_id, x, y, index=None):
     condition = ("!String.IsEmpty(Window.Property(Mosaic.Front))" if front else
                  "!String.IsEmpty(Window.Property(Mosaic.Face{0}.Present)) + !String.IsEqual(Window.Property(Mosaic.Front),{0})".format(index))
     tag(group, "visible", condition)
-    base = 1000 + (group_id - 500) * 10
+    base, extra = child_ids(group_id)
     image(group, 0, 0, W, H, info(prop+'Base'), '22', base)
-    photo = image(group, 0, 0, W, H, info(prop+'Photo'), id_=base+6)
-    photo.find('aspectratio').text = 'scale'
-    shade = image(group, 0, 0, W, H, 'mosaic-shade.png', id_=base+7)
-    tag(shade, 'visible', f'!String.IsEmpty(Window.Property(Mosaic.{prop}Photo))')
+    # Supply a texture to only one of each fit/crop pair. All are passive;
+    # changing a preset never changes the native hit controls or focus order.
+    image(group, 0, 0, W, H, info(prop+'Photo'), id_=base+6, aspect='scale')
+    image(group, 0, 0, W, H, info(prop+'FitPhoto'), id_=extra+1, aspect='keep')
+    image(group, 0, 0, W, H, info(prop+'Shade'), id_=base+7)
+    image(group, W-75, 17, 48, 48, info(prop+'Icon'), id_=base+2, aspect='keep')
+    cropped = image(group, W-75, 17, 48, 48, info(prop+'CropIcon'), id_=extra, aspect='scale')
+    cropped.find('aspectratio').set('aligny', 'top')
+    image(group, 14, 18, 5, 22, info(prop+'Ink'), id_=extra+2)
     label(group, 28, 12, W-125, 32, info(prop + "Section"), "font20_title", MUTED, base+1)
-    icon = image(group, W-75, 17, 48, 48, info(prop + "Icon"), id_=base+2)
-    icon.find('aspectratio').text = 'keep'
     label(group, 28, H-78, W-56, 52, info(prop + "Title"), "font36_title", PALE, base+3)
     label(group, 28, H-55, W-56, 40, info(prop + "Preview"), "font12", MUTED, base+5)
+    track = image(group, 28, H-20, W-56, 6, 'mosaic-rule.png', id_=extra+3)
+    tag(track, 'visible', f'!String.IsEmpty(Window.Property(Mosaic.{prop}Track))')
+    image(group, 28, H-20, 1, 6, info(prop+'Meter'), id_=extra+4)
     if front:
-        image(group, 0, 0, W, H, 'mosaic-outline.png', '22', base+8)
+        image(group, 0, 0, W, H, info(prop+'Rim'), '22', base+8)
         rim = image(group, 0, 0, W, H, "mosaic-carry.png", "22", base+4)
         tag(rim, "visible", "!String.IsEmpty(Window.Property(Mosaic.Pending))")
 
@@ -220,10 +263,16 @@ def window_tree():
     tag(window, "defaultcontrol", EDIT, always="true")  # available even before grid initialisation
     controls = ET.SubElement(window, "controls")
     image(controls, 0, 0, 1920, 1080, info('Background'))
-    photo = image(controls, 0, 0, 1920, 1080, info('Backdrop'))
-    photo.find('aspectratio').text = 'scale'
-    shade = image(controls, 0, 0, 1920, 1080, 'mosaic-shade.png')
-    tag(shade, 'visible', '!String.IsEmpty(Window.Property(Mosaic.Backdrop))')
+    image(controls, 0, 0, 1920, 1080, info('Backdrop'), aspect='scale')
+    photo = image(controls, 0, 0, 1920, 1080, info('FocusArt'), aspect='scale')
+    photo.find('texture').set('background', 'true')
+    tag(photo, 'fadetime', 150)
+    still = image(controls, 0, 0, 1920, 1080, info('FocusStill'), aspect='scale')
+    still.find('texture').set('background', 'true')
+    tag(still, 'fadetime', 0)
+    shade = image(controls, 0, 0, 1920, 1080, info('BackdropShade'))
+    tag(shade, 'visible', ' | '.join(f'!String.IsEmpty(Window.Property(Mosaic.{key}))'
+                                     for key in ('Backdrop', 'FocusArt', 'FocusStill')))
     image(controls, 96, 51, 40, 40, "mosaic-mark.png")
     label(controls, 153, 44, 190, 54, "MOSAIC", "font25_title", MINT)
     label(controls, 350, 17, 815, 100, info('PageName'), 'font60', PALE)
@@ -271,4 +320,5 @@ def window_xml():
 
 if __name__ == "__main__":
     artwork()
+    style_artwork()
     window_xml()

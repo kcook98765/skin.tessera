@@ -4,6 +4,7 @@ from dataclasses import replace
 import json
 from time import monotonic
 
+from . import styles
 from .canvas import MAX_PAGES, THEMES, Canvas, instance_id
 from .canvasstore import ART_MODES, DYNAMIC, NAMED, reference, text, pack_path
 from .grid import FOOTPRINTS
@@ -109,6 +110,8 @@ class Launcher:
     def tick(self, now):
         if now >= self.next_poll and self.refresh(now=now):
             self.draw()
+        if self.scene is not None:
+            self.scene.settle_backdrop(now)
 
     def label(self, key):
         return BY_KEY[key].label if key in BY_KEY else self.views[key].title or self.view_refs[key]['kind'].title()
@@ -210,40 +213,58 @@ class Launcher:
         idx = self.choose(caption, [self.label(k) for k in keys], keys.index(self.key) if self.key in keys else 0)
         return keys[idx] if idx is not None else None
 
-    def appearance(self, old, background=False):
-        options = ['Theme', 'Resource image', 'Clear overrides']
-        if not background:
-            options += ['Artwork mode', 'Show metadata']
-        i = self.choose('Page background' if background else 'Tile appearance', options)
+    def appearance(self, old, background=False, caption='Tile appearance'):
+        options = (['Background source', 'Theme', 'Resource image', 'Backdrop shade', 'Clear overrides'] if background else
+                   ['Style preset', 'Accent', 'Theme', 'Artwork mode', 'Resource image', 'Show metadata',
+                    'Finishing touches', 'Clear overrides'])
+        i = self.choose('Page background' if background else caption, options)
         if i is None:
             return None
         style = dict(old)
-        if i == 2:
-            return {}
-        choices: tuple[str, ...]
-        if i == 0:
-            choices, key = THEMES, 'theme'
-        elif i == 1:
-            resources = [(label, uri) for label, uri in self.services.resources() if pack_path(uri)]
-            item = self.choose('Choose installed image', [label for label, _ in resources])
-            if item is None:
+        setting = options[i]
+        if setting == 'Clear overrides':
+            return {'scene': old['scene']} if background and 'scene' in old else {}
+        if setting == 'Resource image':
+            if 'pack' in style:
+                item = self.choose(setting, ['Choose installed image', 'Use default'])
+                if item is None:
+                    return None
+                if item == 1:
+                    del style['pack']
+                    return style
+            uri = self.services.pick_resource()
+            if not pack_path(uri):
                 return None
-            style['pack'] = resources[item][1]
+            style['pack'] = uri
             return style
-        elif i == 3:
-            choices, key = ART_MODES, 'art'
+        if setting == 'Finishing touches':
+            options = ['Artwork framing', 'Backdrop shade', 'Progress and watched']
+            detail = self.choose(setting, options)
+            if detail is None:
+                return None
+            setting = options[detail]
+        key, values = {
+            'Style preset': ('preset', styles.TILE_ENUMS['preset']), 'Theme': ('theme', THEMES),
+            'Artwork mode': ('art', ART_MODES), 'Accent': ('accent', styles.TILE_ENUMS['accent']),
+            'Background source': ('mode', styles.BACKGROUND_ENUMS['mode']),
+            'Artwork framing': ('fit', styles.TILE_ENUMS['fit']), 'Backdrop shade': ('shade', styles.TILE_ENUMS['shade']),
+            'Show metadata': ('metadata', (True, False)), 'Progress and watched': ('indicators', (True, False)),
+        }[setting]
+        if key in ('metadata', 'indicators'):
+            labels = ['Show', 'Hide']
+        elif key == 'mode':
+            labels = ['Static background', 'Focused tile fanart']
         else:
-            item = self.choose('Show section and details', ['Show', 'Hide'], int(not old.get('metadata', True)))
-            if item is None:
-                return None
-            style['metadata'] = item == 0
-            return style
-        item = self.choose(options[i], choices, choices.index(old.get(key, choices[0])))
+            labels = [str(v) if key == 'art' else str(v).capitalize() for v in values]
+        item = self.choose(setting, labels + ['Use default'], values.index(old[key]) if key in old else len(values))
         if item is None:
             return None
-        style[key] = choices[item]
-        if key == 'theme':
-            style.pop('pack', None)
+        if item == len(values):
+            style.pop(key, None)
+        else:
+            style[key] = values[item]
+            if key == 'theme':
+                style.pop('pack', None)
         return style
 
     def pick_content(self):
@@ -332,7 +353,7 @@ class Launcher:
         grid, page = self.grid, self.grid.page
         item = self.choose('Canvas', ['Add page', 'Rename page', 'Reorder page', 'Remove page', 'Page background',
                                      'Default tile appearance', 'Arrange tiles', 'Page preset',
-                                     'Wrap pages: '+('On' if grid.book.wrap else 'Off')])
+                                     'Wrap pages: '+('On' if grid.book.wrap else 'Off'), 'Page theme'])
         if item in (0, 1):
             if item == 0 and len(grid.book.pages) >= MAX_PAGES:
                 self.notice = 'The canvas already has eight pages.'
@@ -358,7 +379,7 @@ class Launcher:
             self.stage(grid.remove_page(), f'Remove {page.name} and its tiles?')
         elif item in (4, 5):
             key = 'background' if item == 4 else 'defaults'
-            style = self.appearance(getattr(page, key), background=item == 4)
+            style = self.appearance(getattr(page, key), background=item == 4, caption='Default tile appearance')
             if style is not None:
                 self.stage(grid.update_page(**{key: style}), 'Apply this page background?' if item == 4 else 'Apply these tile defaults?')
         elif item == 6:
@@ -370,6 +391,14 @@ class Launcher:
                 self.stage(grid.grid_edit('apply_preset', preset), 'Apply the '+name+' layout?')
         elif item == 8:
             self.stage(grid.stage(replace(grid.book, wrap=not grid.book.wrap)), 'Change page wrapping?')
+        elif item == 9:
+            scenes = tuple(styles.SCENES)
+            names = [styles.SCENES[s][0] for s in scenes] + ['Reset theme']
+            current = page.background.get('scene')
+            idx = self.choose('Page theme', names, scenes.index(current) if current in scenes else len(scenes))
+            if idx is not None:
+                bg = styles.with_scene(page.background, scenes[idx] if idx < len(scenes) else None)
+                self.stage(grid.update_page(background=bg), names[idx]+'?')
 
     def tool(self, id_):
         grid = self.grid

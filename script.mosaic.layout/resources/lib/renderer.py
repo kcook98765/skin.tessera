@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from . import styles
 from .layout import BY_KEY
 from .grid import SIZE
 
@@ -15,6 +16,68 @@ TOOLS = (EDIT, RESIZE, TILE_MENU, CANVAS_MENU, UNDO, REDUCE)
 X, Y, W, H, DX, DY = 96, 222, 417, 158, 437, 174
 TRAVEL = 0.180
 PAGE_TRAVEL = 0.250
+FOCUS_DELAY = 0.160
+
+
+def child_ids(group):
+    # Preserve the original ten IDs per face; the second bank is passive too.
+    slot = group - FACE
+    return 1000 + slot*10, 2000 + slot*10
+
+
+def composition(preset, w, h, icon, library_art, section, details, progress):
+    """Reflow inside the footprint. Return section, artwork, title, detail, accent and track."""
+    left, right = 28, w-28
+    picture = (w-75, 17, 48, 48)
+    if library_art:
+        picture = (w-139, 13, 115, min(h-26, 220))
+        right = w-155
+    ceiling, floor = 12, h-15
+    if preset == 'poster' and icon:
+        if h > H and w == W:  # a tall poster with a separate caption shelf
+            shelf = h-134
+            picture = (6, 6, w-12, shelf-12)
+            ceiling, right = shelf, w-28
+        else:  # a landscape footprint with a dominant cover and a text rail
+            edge = w*47//100
+            picture = (edge, 6, w-edge-6, h-12)
+            right = edge-12
+    elif preset in ('portrait', 'compact', 'icon', 'clearlogo') and icon:
+        panel = {'portrait': min(w//3, h*3//4), 'compact': 62,
+                 'icon': min(114, h-42), 'clearlogo': min(w*2//5, 255)}[preset]
+        inset = 10 if preset == 'portrait' else 22
+        height = h-2*inset if preset in ('portrait', 'clearlogo') else panel
+        picture = (inset, (h-height)//2, panel, height)
+        left, right = inset+panel+18, w-22
+    elif preset == 'fanart':
+        left = 34
+    elif preset == 'informational':
+        left = 40
+
+    if progress:
+        floor -= 14
+    tw = right-left
+    # Labels form a three-line type block. Keep metadata readable on 1×1
+    # tiles and center small compositions on taller footprints.
+    title_h, detail_h = 52, 40
+    if preset in ('compact', 'progress', 'poster', 'portrait', 'informational'):
+        title_h, detail_h = 48, 34
+    block = title_h + (detail_h if details else 0) + (32 if section else 0)
+    if preset == 'card' and not progress:
+        ty = floor-title_h-(detail_h if details else 11)
+        sy = ceiling
+    else:
+        start = (max(ceiling, floor-block) if preset == 'fanart' else
+                 ceiling + max(0, (floor-ceiling-block)//2))
+        sy, ty = start, start + (32 if section else 0)
+    section_w = min(tw, w-90-left) if icon and picture[0] == w-75 else tw
+    title_w = section_w if icon and picture[0] == w-75 and ty < picture[1]+picture[3] else tw
+    # If media is explicitly enabled for a text preset, reserve its column.
+    accent = (left-14, sy+6 if section else ty+8, 5, 22 if section else 34)
+    if preset in ('minimal', 'icon') and not section:
+        accent = (left, ty-9, 52, 5)
+    return ((left, sy, section_w, 32), picture, (left, ty, title_w, title_h),
+            (left, ty+title_h, tw, detail_h), accent, (left, h-20, tw, 6))
 
 
 def rect(tile):
@@ -40,11 +103,15 @@ class TileScene:
         self.properties = {}
         self.geometry = {}
         self.sizes = {}
+        self.faces = {}
         self.rendered: dict[str, tuple[int, int]] = {}
         self.flights: dict[str, Flight] = {}
         self.front = None
         self.slots = {}
         self.page_id = None
+        self.focus_art = ''
+        self.art_due = float('inf')
+        self.art_layer = 'FocusArt'
 
     def prop(self, key, text):
         if self.properties.get(key) != text:
@@ -78,58 +145,68 @@ class TileScene:
         wide_widget = tile.width > 1 and empty is not None
         first = rows[0] if rows and wide_widget else None
         spec = page.specs.get(tile.key, {})
-        overrides = spec.get('appearance', {})
-        style = {**page.defaults, **overrides}
-        if 'theme' in overrides and 'pack' not in overrides:
-            style.pop('pack', None)  # an explicit tile color replaces its inherited texture
+        content = spec.get('content', {})
+        spacer = content.get('kind') == 'spacer'
+        # Focus hops and move-only syncs don't rewrite/recompute stationary faces.
+        inputs = (tile.key, w, h, spec, page.defaults, page.background.get('scene'),
+                  view, first, empty, editing and spacer)
+        if self.faces.get(id_) == inputs:
+            return
+        self.faces[id_] = inputs
+        style = styles.resolve(page.background, page.defaults, spec.get('appearance', {}), content)
         catalog = BY_KEY.get(tile.key)
         title = catalog.label if catalog else view.title
         section = catalog.section if catalog else view.section
-        art = view.art if view else first.artwork if first else ''
+        cover = view.art if view else first.artwork if first else ''
         details = ' · '.join(filter(None, (first.title, first.detail))) if first else empty
         if view:
             details = view.detail
         metadata = style.get('metadata', True)
         details = (details or '') if metadata and (view or wide_widget) else ''
-        mode = style.get('art', 'auto')
-        if mode == 'none':
-            art = ''
-        elif mode == 'clearlogo':
-            art = getattr(view, 'clearlogo', '') or art
-        photo = self.pack(style) or ((getattr(view, 'fanart', '') or art) if mode == 'fanart' else '')
-        if mode == 'fanart':
-            art = ''
-        content = spec.get('content', {})
-        theme = style.get('theme', content.get('theme', 'navy'))
-        base_texture = self.texture('card', theme)
-        if content.get('kind') == 'spacer':
+        glyph = str(self.media / ('mosaic-' + tile.key + '.png')) if catalog else ''
+        photo, icon, library_art = styles.artwork(style['art'], view, cover, glyph, self.pack(style))
+        base_texture = self.texture('card', style['theme'])
+        percent, badge = styles.indicators(view, style)
+        section = '  ·  '.join(filter(None, (section if metadata else '', badge)))
+        preset = style['preset']
+        if spacer:
             title = 'Spacer' if editing else ''
-            base_texture, photo = (base_texture if editing else ''), ''
+            base_texture = base_texture if editing else ''
+            section = details = photo = icon = ''
+            percent = None
+        fit_photo = style.get('fit') == 'fit'
+        crop_icon = library_art and style.get('fit', 'crop' if preset in ('portrait', 'poster') else 'fit') == 'crop'
+        accent = str(self.media / ('mosaic-ink-'+style['accent']+'.png'))
         self.prop(prefix+'.Base', base_texture)
-        self.prop(prefix+'.Photo', photo or '')
-        icon = str(self.media / ('mosaic-' + tile.key + '.png')) if catalog and mode != 'none' else ''
-        self.prop(prefix+'.Icon', art or icon)
+        self.prop(prefix+'.Photo', '' if fit_photo else photo)
+        self.prop(prefix+'.FitPhoto', photo if fit_photo else '')
+        self.prop(prefix+'.Icon', '' if crop_icon else icon)
+        self.prop(prefix+'.CropIcon', icon if crop_icon else '')
+        self.prop(prefix+'.Shade', self.shade(style['shade']) if photo else '')
+        self.prop(prefix+'.Ink', accent if not spacer and (title or section) else '')
+        self.prop(prefix+'.Meter', accent if percent else '')
+        self.prop(prefix+'.Track', '1' if percent is not None else '')
         self.prop(prefix+'.Title', title)
-        self.prop(prefix+'.Section', section if metadata else '')
+        self.prop(prefix+'.Section', section)
         self.prop(prefix+'.Preview', details)
+        if id_ == FRONT:
+            self.prop('Front.Rim', self.texture('outline', 'navy' if style['accent'] == 'mint' else style['accent']))
         # Reflow children only on footprint/content changes. Motion frames only move groups.
-        base = 1000 + (id_ - FACE)*10
-        size = (w, h, bool(details), bool(art))
+        base, extra = child_ids(id_)
+        size = (w, h, preset, bool(icon), library_art, bool(section), bool(details), percent)
         if self.sizes.get(id_) != size:
-            self.control(id_).setWidth(w)
-            self.control(id_).setHeight(h)
+            if self.sizes.get(id_, ())[:2] != (w, h):
+                self.control(id_).setWidth(w)
+                self.control(id_).setHeight(h)
             self.sizes[id_] = size
-            self.box(base, 0, 0, w, h)
-            for offset in (6, 7):
-                self.box(base+offset, 0, 0, w, h)
-            self.box(base+1, 28, 12, w-125, 32)
-            if art:
-                self.box(base+2, w-139, 13, 115, min(h-26, 220))
-            else:
-                self.box(base+2, w-75, 17, 48, 48)
-            text_w = w-(183 if art else 56)
-            self.box(base+3, 28, h-(107 if details else 78), text_w, 52)
-            self.box(base+5, 28, h-55, text_w, 40)
+            for control in (base, base+6, base+7, extra+1):
+                self.box(control, 0, 0, w, h)
+            boxes = composition(preset, w, h, bool(icon), library_art, bool(section), bool(details), percent is not None)
+            for control, box in zip((base+1, base+2, base+3, base+5, extra+2, extra+3), boxes):
+                self.box(control, *box)
+            self.box(extra, *boxes[1])
+            x, y, width, height = boxes[-1]
+            self.box(extra+4, x, y, max(1, round(width*(percent or 0)/100)), height)
             if id_ == FRONT:
                 self.box(base+4, 0, 0, w, h)
                 self.box(base+8, 0, 0, w, h)
@@ -145,14 +222,46 @@ class TileScene:
     def texture(self, layer, theme):
         return str(self.media / ('mosaic-'+layer+('' if theme == 'navy' else '-'+theme)+'.png'))
 
+    def shade(self, strength):
+        if strength == 'none':
+            return ''
+        return str(self.media / ('mosaic-shade-soft.png' if strength == 'soft' else 'mosaic-shade.png'))
+
+    def backdrop(self, background, view, now, changed, reduced):
+        style = styles.background_style(background)
+        scene = style.get('scene')
+        texture = (self.texture('scene', scene) if scene and scene != 'classic' and 'theme' not in background
+                   else self.texture('back', style['theme']))
+        self.prop('Background', texture)
+        # Keep the installed resource *under* the focus layer: even a stale or
+        # undecodable local metadata image can never black out the fallback.
+        self.prop('Backdrop', self.pack(style))
+        self.prop('BackdropShade', self.shade(style['shade']))
+        focused = style['mode'] == 'focused'
+        layer = 'FocusStill' if reduced else 'FocusArt'
+        if changed or not focused or layer != self.art_layer:
+            self.focus_art, self.art_due = '', float('inf')
+            self.prop(self.art_layer, '')
+            self.art_layer = layer
+        if focused:
+            candidate = styles.local_fanart(view)
+            if candidate != self.focus_art:
+                self.focus_art = candidate
+                self.art_due = now + FOCUS_DELAY
+
+    def settle_backdrop(self, now):
+        if now >= self.art_due:
+            self.prop(self.art_layer, self.focus_art)
+            self.art_due = float('inf')
+
     def sync(self, page, front, views, widgets, empty_messages, now, slide=1, editing=False):
         state = page.grid
         changed = self.page_id is not None and self.page_id != page.id
         self.page_id = page.id
         if changed:
             self.available.cache_clear()
-        self.prop('Background', self.texture('back', page.background.get('theme', 'navy')))
-        self.prop('Backdrop', self.pack(page.background))
+            self.faces.clear()
+        self.backdrop(page.background, views.get(front), now, changed, state.reduced_motion)
         if changed:
             self.slots.clear()
             self.flights.clear()
