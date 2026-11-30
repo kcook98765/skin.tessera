@@ -1,0 +1,6 @@
+.campaign/
+.agents/
+opencode.json
+dist/
+__pycache__/
+.pytest_cache/
