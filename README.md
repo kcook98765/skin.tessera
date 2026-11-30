@@ -2,7 +2,7 @@
 
 ![Tessera — Your media, your mosaic](skin.tessera/resources/fanart.jpg)
 
-Tessera is experimental software. This branch builds the paired 0.8.0 candidate for Kodi 21.3 Omega. See [Compatibility and platform limits](#compatibility-and-platform-limits) for tested configurations.
+Tessera is experimental software. This branch builds the paired 0.8.1 candidate for Kodi 21.3 Omega. See [Compatibility and platform limits](#compatibility-and-platform-limits) for tested configurations.
 
 Tessera is a television home screen you can arrange using a directional remote. Put shortcuts, local media, people, widgets and decorative tiles on your own pages. Open **Edit Home** to pick up a tile and move it on the same page or carry it to the next. Tessera uses Kodi's library, native dialogs and standard windows.
 
@@ -20,8 +20,8 @@ The galleries are 1280 × 720 JPEG derivatives of native Kodi Lab captures of Te
 
 ## Install on Kodi 21.3 Omega
 
-1. Copy both ZIPs from `dist/tessera-0.8.0/` to a location Kodi can browse. Their SHA-256 checksums are in the same folder. To create them from source, see [Build locally](#build-locally).
-2. In Kodi, open **Add-ons → Install from zip file**. Install `script.tessera.layout-0.8.0.zip` first and `skin.tessera-0.8.0.zip` second. Review Kodi's normal local ZIP confirmation if it appears.
+1. Copy both ZIPs from `dist/tessera-0.8.1/` to a location Kodi can browse. Their SHA-256 checksums are in the same folder. To create them from source, see [Build locally](#build-locally).
+2. In Kodi, open **Add-ons → Install from zip file**. Install `script.tessera.layout-0.8.1.zip` first and `skin.tessera-0.8.1.zip` second. Review Kodi's normal local ZIP confirmation if it appears.
 3. Open **Settings → Interface → Skin**, select **Tessera**, and choose **Yes** to keep it.
 4. Return to Home to open Tessera. The underlying Home also has **Open Tessera** and **Settings** buttons.
 
