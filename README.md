@@ -54,15 +54,20 @@ See the [0.6.2 qualification summary](docs/BASELINE.md) and [layout and compatib
 
 ## Build locally
 
-Use Python 3.11 or newer for the ZIP builder. Run from this repository:
+Use Python 3.12, the same minor version as CI. From the repository root:
 
 ```sh
-python3 -B -m unittest discover -s tests
-python3 tools/package.py
-(cd dist/tessera-0.7.0 && sha256sum -c SHA256SUMS)
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+python -B tools/package.py --check
 ```
 
-The generated launcher XML and PNG assets are included in source. To regenerate them after design changes, run `python3 -B tests/build_visuals.py` with Pillow installed. Kodi itself needs no pip packages, Lab server or Toolkit to run Tessera.
+The check validates both manifests, their matching versions and dependency, and the required files. Metadata artwork is optional; each declared icon, fanart or screenshot must point to a packaged file using an add-on-relative path. The check runs the suite, verifies ZIP paths and `SHA256SUMS`, and compares the checksums of two clean temporary builds. ZIP bytes are reproducible with the same source and Python/zlib toolchain; a different zlib version can produce different compressed bytes.
+
+To keep installable ZIPs and their `SHA256SUMS`, run `python -B tools/package.py`. This creates `dist/tessera-<version>/` and refuses to replace an existing directory. If you already have qualified ZIPs there, build elsewhere with `python -B tools/package.py --output-dir dist/rebuild`. On Linux, run `sha256sum -c SHA256SUMS` from the versioned output directory to recheck a retained build.
+
+Pillow 10.2.0 is pinned to prebuilt wheels for the development artwork tests. The generated launcher XML and PNG assets are included in source. To regenerate them after design changes, run `python -B tests/build_visuals.py` in the same environment. Kodi itself needs no pip packages, Lab server or Toolkit to run Tessera.
 
 For the icons, fanarts and startup image, see the [editable brand source, renderer and attribution](docs/brand/README.md).
 
