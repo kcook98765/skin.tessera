@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <window>
     <defaultcontrol always="true">10</defaultcontrol>
-    <onload condition="!Window(Home).Property(MosaicActive)">RunScript(script.mosaic.layout)</onload>
+    <onload condition="String.IsEmpty(Window(Home).Property(MosaicActive))">RunScript(script.mosaic.layout,auto)</onload>
     <controls>
         <control type="image">
             <left>0</left>
@@ -27,7 +27,7 @@
             <font>font32</font>
             <label>Open Mosaic</label>
             <ondown>11</ondown>
-            <onclick condition="!Window(Home).Property(MosaicActive)">RunScript(script.mosaic.layout)</onclick>
+            <onclick condition="String.IsEmpty(Window(Home).Property(MosaicActive))">RunScript(script.mosaic.layout)</onclick>
         </control>
         <control type="button" id="11">
             <left>120</left>
