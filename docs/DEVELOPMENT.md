@@ -14,7 +14,7 @@ To retain a local install ZIP:
 python -B tools/check_skin.py --output-dir dist
 ```
 
-The output is `dist/skin.tessera-<version>.zip`. Choose a new directory or move the existing file before rebuilding. This ZIP contains the skin and its legal notices; install the companion separately using the [manual ZIP instructions](../README.md#alternative-download-zip-from-main).
+The output is `dist/skin.tessera-<version>.zip`. Choose a new directory or move the existing file before rebuilding. This ZIP contains the skin and its legal notices; install the companion separately using the [manual ZIP instructions](../README.md#manual-installation-from-release-zips).
 
 ## GitHub source ZIP
 
@@ -26,7 +26,7 @@ CI uses Git's ZIP export to check the committed revision's `.gitattributes` rule
 
 ## Paired integration
 
-The read-only integration job checks skin `main` and pull requests targeting it against the Tessera Home companion's `main` using the companion's `integration/run.py`. The cross-repository checkout only runs once both repositories are public. Land compatible manifest and interface changes in coordination with the companion.
+The read-only integration job checks skin `main` and pull requests targeting it against the Tessera Skin Companion's `main` using the companion's `integration/run.py`. The cross-repository checkout only runs once both repositories are public. Land compatible manifest and interface changes in coordination with the companion.
 
 For changes to visible brand artwork, see the [editable master and renderer](brand/README.md). For runtime changes, verify startup, Home and the affected Kodi windows with an isolated local profile. The [physical-device checklist](PHYSICAL-DEVICE-CHECKLIST.md) is available when testing on hardware.
 
